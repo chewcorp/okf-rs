@@ -26,7 +26,9 @@ differ, okf-rs is wrong unless okf-core changes first.
 - The [minime](https://github.com/chewcorp/minime) `coder` plugin is enabled for
   Claude Code in `.claude/settings.json`. Other clients install it from the
   minime marketplace (see its README); `deliver` keeps loop state in the
-  gitignored `.minime/`.
+  gitignored `.minime/`. On a fresh Claude Code setup, after trusting the
+  workspace, run `claude plugin install coder@minime --scope project`, then
+  restart, so `deliver` is available.
 
 <!-- kitchen-cook-block v3 (source: chewcorp/kitchen docs/cook-block.md; copy verbatim) -->
 
