@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "minime": {
+      "source": {
+        "source": "github",
+        "repo": "chewcorp/minime"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "coder@minime": true
+  }
+}
