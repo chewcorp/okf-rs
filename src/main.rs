@@ -12,6 +12,7 @@ mod paths;
 mod scan;
 mod search;
 mod validate;
+mod write;
 
 use std::process::ExitCode;
 
@@ -137,6 +138,108 @@ enum Command {
         #[arg(long)]
         no_refresh: bool,
     },
+    /// Relocate a concept file, rewriting inbound Markdown links across the bundle.
+    Move {
+        source: String,
+        dest: String,
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Append one entry to the bundle-root log.md.
+    LogAppend {
+        content: String,
+        #[arg(long, value_name = "YYYY-MM-DD")]
+        date: Option<String>,
+        #[arg(long, value_name = "LABEL")]
+        kind: Option<String>,
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Add one `sources` provenance entry to PATH's frontmatter.
+    SourceAdd {
+        path: String,
+        #[arg(long)]
+        resource: String,
+        #[arg(long)]
+        id: Option<String>,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long, value_name = "ACTOR")]
+        author: Option<String>,
+        #[arg(long, value_name = "N")]
+        usage_count: Option<u64>,
+        #[arg(long, value_name = "YYYY-MM-DD")]
+        last_modified: Option<String>,
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Stamp PATH's frontmatter with a `generated` trust record.
+    StampGenerated {
+        path: String,
+        #[arg(long, value_name = "ACTOR")]
+        by: String,
+        #[arg(long, value_name = "ISO8601")]
+        at: Option<String>,
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Append a `verified` trust event to PATH's frontmatter.
+    StampVerified {
+        path: String,
+        #[arg(long, value_name = "ACTOR")]
+        by: String,
+        #[arg(long, value_name = "ISO8601")]
+        at: Option<String>,
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Set PATH's top-level `status` lifecycle field.
+    StampStatus {
+        path: String,
+        #[arg(long, value_parser = ["draft", "stable", "deprecated"])]
+        status: String,
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Set PATH's top-level `stale_after` lifecycle field.
+    StampStaleAfter {
+        path: String,
+        #[arg(long, value_name = "YYYY-MM-DD")]
+        stale_after: String,
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Report broken concept links (okf-rs has no repair plugins).
+    GraphRepair {
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Retrieve, generate, or write a stable ID for a concept.
+    StableId {
+        concept_id: Option<String>,
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        force: bool,
+        #[arg(long)]
+        write: bool,
+    },
     /// Inspect Markdown links and graph traversal for a bundle.
     Graph {
         #[command(flatten)]
@@ -176,6 +279,26 @@ fn load(common: &Common) -> Result<(Config, Bundle), Fail> {
         ));
     };
     Ok((cfg, bundle))
+}
+
+/// JSON and stderr line for a one-document stamp. `msgs` = (would, done, noop).
+fn report_edit(bundle: &Bundle, e: &write::Edit, dry_run: bool, msgs: (&str, &str, &str)) {
+    let p = display(&e.path);
+    let key = if dry_run { "would_change" } else { "changed" };
+    print_json(&json!({"bundle": bundle.name, "path": p, key: e.changed}));
+    let line = match (dry_run, e.changed) {
+        (true, true) => format!("Dry run: {} {p}", msgs.0),
+        (false, true) => format!("{} {p}", msgs.1),
+        (true, false) => format!("Dry run: {}", msgs.2.replace("{p}", &p)),
+        (false, false) => {
+            let m = msgs.2.replace("{p}", &p);
+            let mut c = m.chars();
+            c.next()
+                .map(|f| f.to_uppercase().chain(c).collect())
+                .unwrap_or(m)
+        }
+    };
+    eprintln!("{line}");
 }
 
 fn print_json(v: &Value) {
@@ -446,6 +569,221 @@ fn run(cli: Cli) -> Result<u8, Fail> {
                 .map_err(|e| Fail(format!("Unlinked mention configuration error: {e}"), 2))?;
             print_json(&out);
             eprintln!("{summary}");
+            Ok(0)
+        }
+        Command::Move {
+            source,
+            dest,
+            common,
+            dry_run,
+        } => {
+            let (cfg, bundle) = load(&common)?;
+            let m = write::move_concept(&bundle, &cfg, &source, &dest, dry_run)
+                .map_err(|(m, c)| Fail(m, c))?;
+            let (s, d) = (display(&m.source), display(&m.dest));
+            let files: Vec<String> = m.updated.iter().map(|p| display(p)).collect();
+            if dry_run {
+                print_json(
+                    &json!({"bundle": bundle.name, "source": s, "dest": d, "would_move": m.moved, "would_update_files": files}),
+                );
+                if m.moved {
+                    eprintln!(
+                        "Dry run: would move {s} to {d}; would update {} referring file(s)",
+                        files.len()
+                    );
+                } else {
+                    eprintln!(
+                        "Dry run: source and destination are the same path, nothing to do: {s}"
+                    );
+                }
+            } else {
+                let regenerated: Vec<String> = m.regenerated.iter().map(|p| display(p)).collect();
+                print_json(
+                    &json!({"bundle": bundle.name, "source": s, "dest": d, "moved": m.moved, "updated_files": files, "regenerated_indexes": regenerated}),
+                );
+                if m.moved {
+                    eprintln!(
+                        "Moved {s} to {d}; updated {} referring file(s), regenerated {} index(es)",
+                        files.len(),
+                        regenerated.len()
+                    );
+                } else {
+                    eprintln!("Source and destination are the same path; nothing to do: {s}");
+                }
+            }
+            Ok(0)
+        }
+        Command::LogAppend {
+            content,
+            date,
+            kind,
+            common,
+            dry_run,
+        } => {
+            let (_, bundle) = load(&common)?;
+            let e = write::log_append(&bundle, &content, date.as_deref(), kind.as_deref(), dry_run)
+                .map_err(|(m, c)| Fail(m, c))?;
+            report_edit(
+                &bundle,
+                &e,
+                dry_run,
+                ("would append entry to", "Appended entry to", "{p}"),
+            );
+            Ok(0)
+        }
+        Command::SourceAdd {
+            path,
+            resource,
+            id,
+            title,
+            author,
+            usage_count,
+            last_modified,
+            common,
+            dry_run,
+        } => {
+            let (_, bundle) = load(&common)?;
+            let args = write::SourceArgs {
+                resource,
+                id,
+                title,
+                author,
+                usage_count,
+                last_modified,
+            };
+            let e =
+                write::source_add(&bundle, &path, &args, dry_run).map_err(|(m, c)| Fail(m, c))?;
+            report_edit(
+                &bundle,
+                &e,
+                dry_run,
+                (
+                    "would add sources entry to",
+                    "Added sources entry to",
+                    "source already represented in {p}; nothing to do",
+                ),
+            );
+            Ok(0)
+        }
+        Command::StampGenerated {
+            path,
+            by,
+            at,
+            common,
+            dry_run,
+        } => {
+            let (_, bundle) = load(&common)?;
+            let e = write::stamp_generated(&bundle, &path, &by, at.as_deref(), dry_run)
+                .map_err(|(m, c)| Fail(m, c))?;
+            report_edit(
+                &bundle,
+                &e,
+                dry_run,
+                (
+                    "would stamp generated on",
+                    "Stamped generated on",
+                    "generated already up to date on {p}; nothing to do",
+                ),
+            );
+            Ok(0)
+        }
+        Command::StampVerified {
+            path,
+            by,
+            at,
+            common,
+            dry_run,
+        } => {
+            let (_, bundle) = load(&common)?;
+            let e = write::stamp_verified(&bundle, &path, &by, at.as_deref(), dry_run)
+                .map_err(|(m, c)| Fail(m, c))?;
+            report_edit(
+                &bundle,
+                &e,
+                dry_run,
+                (
+                    "would append verified event to",
+                    "Appended verified event to",
+                    "verified event already represented in {p}; nothing to do",
+                ),
+            );
+            Ok(0)
+        }
+        Command::StampStatus {
+            path,
+            status,
+            common,
+            dry_run,
+        } => {
+            let (_, bundle) = load(&common)?;
+            let e = write::stamp_field(&bundle, &path, "status", &status, dry_run)
+                .map_err(|(m, c)| Fail(m, c))?;
+            report_edit(
+                &bundle,
+                &e,
+                dry_run,
+                (
+                    "would stamp status on",
+                    "Stamped status on",
+                    "status already up to date on {p}; nothing to do",
+                ),
+            );
+            Ok(0)
+        }
+        Command::StampStaleAfter {
+            path,
+            stale_after,
+            common,
+            dry_run,
+        } => {
+            let (_, bundle) = load(&common)?;
+            let date =
+                write::validate_date(&stale_after, "stale_after").map_err(|(m, c)| Fail(m, c))?;
+            let e = write::stamp_field(&bundle, &path, "stale_after", &date, dry_run)
+                .map_err(|(m, c)| Fail(m, c))?;
+            report_edit(
+                &bundle,
+                &e,
+                dry_run,
+                (
+                    "would stamp stale_after on",
+                    "Stamped stale_after on",
+                    "stale_after already up to date on {p}; nothing to do",
+                ),
+            );
+            Ok(0)
+        }
+        Command::GraphRepair { common, dry_run } => {
+            let (_, bundle) = load(&common)?;
+            let (out, summary) = write::graph_repair(&bundle, dry_run);
+            print_json(&out);
+            eprintln!("{summary}");
+            Ok(0)
+        }
+        Command::StableId {
+            concept_id,
+            common,
+            force,
+            write: write_back,
+        } => {
+            let Some(concept_id) = concept_id else {
+                if write_back || force {
+                    let flag = if write_back { "--write" } else { "--force" };
+                    return Err(Fail(
+                        format!("Error: Cannot specify {flag} without a CONCEPT_ID"),
+                        2,
+                    ));
+                }
+                println!("{}", uuid::Uuid::new_v4());
+                return Ok(0);
+            };
+            let (_, bundle) = load(&common)?;
+            let (id, note) = write::stable_id(&bundle, &concept_id, force, write_back)
+                .map_err(|(m, c)| Fail(m, c))?;
+            println!("{id}");
+            if let Some(n) = note {
+                eprintln!("{n}");
+            }
             Ok(0)
         }
         Command::Graph {
