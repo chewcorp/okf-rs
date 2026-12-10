@@ -942,7 +942,7 @@ pub fn append_section_links(
     let abs = |i: usize| body_start + i;
     if found.is_none() {
         let kept = content.trim_end();
-        let gap = if kept.len() > body_start { "\n\n" } else { "" };
+        let gap = if kept.is_empty() { "" } else { "\n\n" };
         return format!(
             "{kept}{gap}{} {}\n\n{block}\n",
             "#".repeat(level.into()),
@@ -957,7 +957,13 @@ pub fn append_section_links(
         "\n\n"
     };
     let rest = &section[kept.len()..];
-    let tail = if rest.is_empty() { "\n" } else { rest };
+    let tail = if abs(end) < content.len() && !rest.ends_with("\n\n") {
+        "\n\n"
+    } else if rest.is_empty() {
+        "\n"
+    } else {
+        rest
+    };
     format!(
         "{}{sep}{block}{tail}{}",
         &content[..abs(start + kept.len())],
@@ -1080,6 +1086,19 @@ mod tests {
         assert_eq!(
             append_section_links(prose, "See also", 2, &items[..1]),
             "## See also\n\nSome text.\n\n- [Beta](beta.md)\n"
+        );
+    }
+
+    #[test]
+    fn section_links_edge_layouts() {
+        let items = [("B".to_string(), "b.md".to_string())];
+        assert_eq!(
+            append_section_links("---\ntitle: A\n---\n", "See also", 2, &items),
+            "---\ntitle: A\n---\n\n## See also\n\n- [B](b.md)\n"
+        );
+        assert_eq!(
+            append_section_links("# A\n\n## See also\n## Next\n", "See also", 2, &items),
+            "# A\n\n## See also\n\n- [B](b.md)\n\n## Next\n"
         );
     }
 }
