@@ -209,7 +209,9 @@ pub fn respond(rules: &Rules, method: &str, target: &str) -> Response {
             } else {
                 format!("?{query}")
             };
-            r.headers.push(("Location", format!("{url_path}/{q}")));
+            // A leading `//` would make the Location scheme-relative (another host).
+            let path = url_path.trim_start_matches('/');
+            r.headers.push(("Location", format!("/{path}/{q}")));
             return r;
         }
         let index = resolve(&candidate.join("index.md"));
@@ -377,6 +379,9 @@ mod tests {
         for method in ["POST", "PUT", "DELETE", "PATCH"] {
             assert_eq!(respond(&rules, method, "/notes/a.md").status, 405);
         }
+        let moved = respond(&rules, "GET", "//notes");
+        assert_eq!(moved.status, 301);
+        assert!(moved.headers.contains(&("Location", "/notes/".to_string())));
         let files: Vec<String> =
             serde_json::from_slice(&respond(&rules, "GET", "/.okf/files.json").body).unwrap();
         assert_eq!(
