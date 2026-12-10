@@ -126,6 +126,7 @@ fn writers_are_idempotent_and_valid() {
         let root = base.join(name);
         let _ = fs::remove_dir_all(&root);
         copy_dir(Path::new(FIXTURE), &root);
+        let before = snapshot(&root);
 
         let first = okf(&root, args);
         assert!(
@@ -134,6 +135,10 @@ fn writers_are_idempotent_and_valid() {
             String::from_utf8_lossy(&first.stderr)
         );
         let after_first = snapshot(&root);
+        // graph-repair has nothing to repair in the clean fixture.
+        if *name != "repair" {
+            assert_ne!(before, after_first, "{name}: first run changed nothing");
+        }
 
         let second = okf(&root, args);
         assert!(

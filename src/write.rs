@@ -111,6 +111,9 @@ pub fn canonical_datetime(value: &str, field: &str) -> Result<String, Fail> {
         Some("Z" | "z") => "+00:00".to_string(),
         Some(o) => {
             let digits = o[1..].replace(':', "");
+            if digits[..2] > *"23" || digits[2..] > *"59" {
+                return Err(bad());
+            }
             format!("{}{}:{}", &o[..1], &digits[..2], &digits[2..])
         }
     };
@@ -984,6 +987,10 @@ mod tests {
         assert_eq!(
             canonical_datetime("2026-12-10 13:00:00.500+0100", "a").unwrap(),
             "2026-12-10 13:00:00.5+01:00"
+        );
+        assert!(
+            canonical_datetime("2026-12-10T13:00:00+24:00", "a").is_err()
+                && canonical_datetime("2026-12-10T13:00:00+01:60", "a").is_err()
         );
         assert!(
             canonical_datetime("2026-12-10T13:00:00", "a")
