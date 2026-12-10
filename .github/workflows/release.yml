@@ -2,9 +2,12 @@ name: release
 
 # A pushed v* tag builds one `okf` binary per target and publishes them, with
 # SHA256SUMS, as release assets. Only the built-in GITHUB_TOKEN is used.
+# Pull requests that touch the release path build every target without publishing.
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml", "install.sh", "Cargo.toml", "Cargo.lock"]
 
 permissions:
   contents: write
@@ -48,6 +51,7 @@ jobs:
           path: ${{ env.ASSET }}
 
   publish:
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-24.04
     steps:
