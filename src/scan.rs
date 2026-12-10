@@ -38,7 +38,7 @@ impl Manifest {
     }
 }
 
-fn glob_set(patterns: &[String]) -> GlobSet {
+pub fn glob_set(patterns: &[String]) -> GlobSet {
     let mut b = GlobSetBuilder::new();
     for p in patterns {
         if let Ok(g) = GlobBuilder::new(p).literal_separator(true).build() {

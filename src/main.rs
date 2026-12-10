@@ -5,12 +5,14 @@ mod config;
 mod context;
 mod doc;
 mod graph;
+mod graph_report;
 mod index;
 mod listing;
 mod md;
 mod paths;
 mod scan;
 mod search;
+mod serve;
 mod validate;
 mod write;
 
@@ -250,6 +252,31 @@ enum Command {
         depth: u64,
         #[arg(long)]
         broken: bool,
+    },
+    /// Write generated graph diagnostics and a selected-only SUMMARY.md rollup
+    GraphReport {
+        #[arg(long, value_name = "PATH")]
+        config: Option<String>,
+        /// Named bundle (repeatable; default: all configured bundles)
+        #[arg(long = "bundle", value_name = "NAME")]
+        bundles: Vec<String>,
+        /// Output directory (default: <project-root>/wiki-graph-out)
+        #[arg(long, value_name = "DIR")]
+        output: Option<std::path::PathBuf>,
+        /// Print a compact run-result JSON object on stdout
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show essential onboarding guidance and discovery pointers
+    Orient,
+    /// Serve one bundle read-only on localhost
+    Serve {
+        #[command(flatten)]
+        common: Common,
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        #[arg(long, default_value_t = 8080)]
+        port: u16,
     },
 }
 
@@ -852,6 +879,44 @@ fn run(cli: Cli) -> Result<u8, Fail> {
                 g.broken_links.len()
             );
             print_cache_line(&bundle, &cache_problems);
+            Ok(0)
+        }
+        Command::GraphReport {
+            config,
+            bundles,
+            output,
+            json,
+        } => {
+            let cfg = load_config(config.as_deref())?;
+            let result =
+                graph_report::run(&cfg, &bundles, output.as_deref()).map_err(|e| Fail(e, 2))?;
+            if json {
+                println!("{result}");
+            } else {
+                eprintln!(
+                    "Wrote graph report for {} bundle(s) ({} ok, 0 failed)",
+                    result["selected_bundle_names"]
+                        .as_array()
+                        .map_or(0, Vec::len),
+                    result["rows"].as_array().map_or(0, Vec::len),
+                );
+            }
+            Ok(0)
+        }
+        Command::Orient => {
+            print!("{}", include_str!("orient.md"));
+            Ok(0)
+        }
+        Command::Serve { common, host, port } => {
+            let (cfg, bundle) = load(&common)?;
+            let listener = serve::bind(&bundle, &host, port)
+                .map_err(|e| Fail(format!("Serve error: {e}"), 1))?;
+            let port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
+            println!(
+                "Serving bundle {} at http://{host}:{port}/ (browse http://{host}:{port}/.okf/ ; Ctrl-C to stop)",
+                doc::repr_str(&bundle.name)
+            );
+            serve::serve(listener, serve::Rules::new(&bundle, &cfg));
             Ok(0)
         }
     }

@@ -59,6 +59,7 @@ pub struct Bundle {
 #[derive(Debug, Clone)]
 pub struct Config {
     pub config_path: Option<PathBuf>,
+    pub project_root: PathBuf,
     pub taxonomy: Taxonomy,
     pub profiles: HashMap<String, Profile>,
     /// In file order.
@@ -188,6 +189,7 @@ pub fn load(explicit: Option<&str>) -> Result<Config, String> {
 
     Ok(Config {
         config_path,
+        project_root,
         taxonomy: file.taxonomy,
         profiles: file.profiles,
         bundles,
