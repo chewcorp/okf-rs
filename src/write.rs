@@ -957,7 +957,7 @@ pub fn append_section_links(
         "\n\n"
     };
     let rest = &section[kept.len()..];
-    let tail = if abs(end) < content.len() && !rest.ends_with("\n\n") {
+    let tail = if abs(end) < content.len() && rest.matches('\n').count() < 2 {
         "\n\n"
     } else if rest.is_empty() {
         "\n"
@@ -1099,6 +1099,15 @@ mod tests {
         assert_eq!(
             append_section_links("# A\n\n## See also\n## Next\n", "See also", 2, &items),
             "# A\n\n## See also\n\n- [B](b.md)\n\n## Next\n"
+        );
+        assert_eq!(
+            append_section_links(
+                "## See also\r\n\r\nText\r\n \r\n## Next\r\n",
+                "See also",
+                2,
+                &items
+            ),
+            "## See also\r\n\r\nText\n\n- [B](b.md)\r\n \r\n## Next\r\n"
         );
     }
 }
