@@ -26,9 +26,12 @@ for name in "$asset" SHA256SUMS; do
   curl -fsSL -o "$tmp/$name" "$base/$name"
 done
 
-cd "$tmp"
-grep " $asset\$" SHA256SUMS > want
-if command -v sha256sum >/dev/null 2>&1; then sha256sum -c want; else shasum -a 256 -c want; fi
+(
+  cd "$tmp"
+  grep " $asset\$" SHA256SUMS > want || { echo "okf install: $asset not in SHA256SUMS" >&2; exit 1; }
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum -c want; else shasum -a 256 -c want; fi
+)
 mkdir -p "$dir"
-install -m 0755 "$asset" "$dir/okf"
+install -m 0755 "$tmp/$asset" "$dir/okf"
 echo "installed $("$dir/okf" --version) to $dir/okf"
+case ":$PATH:" in *":$dir:"*) ;; *) echo "okf install: add $dir to PATH to run okf by name" >&2 ;; esac
