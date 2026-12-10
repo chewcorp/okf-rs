@@ -8,8 +8,14 @@ binary for working with Open Knowledge Format bundles. See
 ## Status
 
 Read and gate commands (tier T1): `list-bundles`, `validate`, `list-concepts`,
-`search`, `context`, `graph`. Same flags, JSON shapes and exit codes as
-okf-core 0.7.0 (`okf --version` names it).
+`search`, `context`, `graph`. Curation and CI commands (T2): `scan`, `index`
+(`--recurse`), `similar`, `unlinked-mentions` (listing only), `migrate-db`.
+Same flags, JSON shapes and exit codes as okf-core 0.7.0 (`okf --version`
+names it).
+
+`okf index` leaves an `index.md` alone when its entries already match, so an
+index okf-core wrote is not rewritten, and okf-core accepts the ones okf-rs
+writes.
 
 The bar is mutual acceptance, not byte-identical output: okf-rs reads what
 okf-core writes, and its own output is stable and accepted by the other
