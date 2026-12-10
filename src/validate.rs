@@ -218,7 +218,7 @@ static ACTOR: LazyLock<Regex> = LazyLock::new(|| {
 });
 static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4})-(\d{2})-(\d{2})$").unwrap());
 static DATETIME: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$").unwrap()
+    Regex::new(r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):?(\d{2}))$").unwrap()
 });
 
 fn valid_date(y: &str, m: &str, d: &str) -> bool {
@@ -253,6 +253,9 @@ fn timestamp_problem(value: &Value, field: &str) -> Option<String> {
                 valid_date(&c[1], &c[2], &c[3])
                     && c[4].parse::<u32>().is_ok_and(|h| h < 24)
                     && c[5].parse::<u32>().is_ok_and(|m| m < 60)
+                    && c.get(6).is_none_or(|s| s.as_str() < "60")
+                    && c.get(7).is_none_or(|h| h.as_str() < "24")
+                    && c.get(8).is_none_or(|m| m.as_str() < "60")
             } else {
                 false
             }
@@ -600,14 +603,43 @@ fn log_findings(bundle: &Bundle) -> Findings {
     out
 }
 
+/// A leading `---` is frontmatter unless a heading follows it (a thematic
+/// break), as okf-core's `_log_frontmatter_problem` decides.
+fn log_has_frontmatter(lines: &[&str]) -> bool {
+    static ATX: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^ {0,3}#{1,6}(?:[ \t]|$)").unwrap());
+    static SETEXT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^=+$").unwrap());
+    if lines.first() != Some(&"---") {
+        return false;
+    }
+    let closer = lines
+        .iter()
+        .skip(1)
+        .position(|l| *l == "---")
+        .map(|i| i + 1);
+    if closer.is_some_and(|c| lines[1..c].iter().any(|l| TOP_LEVEL_KEY.is_match(l))) {
+        return true;
+    }
+    let Some((i, line)) = lines
+        .iter()
+        .enumerate()
+        .skip(1)
+        .find(|(_, l)| !l.trim().is_empty())
+    else {
+        return false;
+    };
+    let setext = lines[i + 1..]
+        .iter()
+        .find(|l| !l.trim().is_empty())
+        .is_some_and(|l| SETEXT.is_match(l.trim()));
+    !(ATX.is_match(line) || setext) && (closer.is_some() || TOP_LEVEL_KEY.is_match(line))
+}
+
 /// OKF §9: no frontmatter, ISO date `##` headings, newest first.
 pub fn log_conformance(content: &str) -> Vec<Finding> {
     let mut out = Vec::new();
     let lines: Vec<&str> = content.lines().collect();
-    if lines.first() == Some(&"---")
-        && let Some(close) = lines.iter().skip(1).position(|l| *l == "---")
-        && lines[1..=close].iter().any(|l| TOP_LEVEL_KEY.is_match(l))
-    {
+    if log_has_frontmatter(&lines) {
         out.push(Finding::error(
             "log.md has no frontmatter",
             Some("frontmatter".into()),
@@ -722,5 +754,26 @@ mod tests {
         let f = attribution_findings(&fm, "text[^a] and [^c]\n\n[^a]: note\n");
         let labels: Vec<_> = f.iter().map(|f| f.field.clone().unwrap()).collect();
         assert_eq!(labels, vec!["c", "b"]);
+    }
+
+    #[test]
+    fn log_frontmatter_forms() {
+        let fm = |s: &str| log_has_frontmatter(&s.lines().collect::<Vec<_>>());
+        assert!(fm("---\n---\n\n## 2026-01-01\n"));
+        assert!(fm("---\ntitle: x\n---\n"));
+        assert!(fm("---\ntitle: x\n"));
+        assert!(!fm("---\n## 2026-01-01\n---\n"));
+        assert!(!fm("---\nLog\n===\n---\n"));
+        assert!(!fm("# Log\n---\n"));
+    }
+
+    #[test]
+    fn timestamp_ranges() {
+        let bad = |v: &str| timestamp_problem(&Value::String(v.into()), "t").is_some();
+        assert!(!bad("2026-01-01T10:00:59+23:59"));
+        assert!(!bad("2026-01-01T10:00Z"));
+        assert!(bad("2026-01-01T10:00:99+00:00"));
+        assert!(bad("2026-01-01T10:00:00+99:00"));
+        assert!(bad("2026-01-01T10:00:00+00:60"));
     }
 }
