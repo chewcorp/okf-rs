@@ -199,3 +199,92 @@ pub fn open(bundle: &Bundle, feature: &str) -> Result<Connection, String> {
     }
     Ok(conn)
 }
+
+/// `migrate-db`: the JSON report and stderr summary, or (message, exit code).
+pub fn migrate(bundle: &Bundle, dry_run: bool) -> Result<(Value, String), (String, u8)> {
+    let Some(path) = db_path(bundle) else {
+        return Err((
+            format!(
+                "Bundle '{}' has no okf_cache_dir configured; there is no cache database to migrate",
+                bundle.name
+            ),
+            2,
+        ));
+    };
+    let state = inspect(bundle).map_err(|e| {
+        (
+            format!("Cache migration error: cache database could not be read: {e}"),
+            1,
+        )
+    })?;
+    let (name, found) = match state {
+        State::Absent => ("absent", None),
+        State::Uninitialized => ("uninitialized", Some(0)),
+        State::Current => ("current", Some(CURRENT_SCHEMA_VERSION)),
+        State::Outdated(v) => ("outdated", Some(v)),
+        State::Newer(_) => {
+            let msg = refusal(state).map(|(_, m)| m).unwrap_or_default();
+            return Err((format!("Cache migration error: {msg}"), 1));
+        }
+    };
+    let changing = state != State::Current;
+    let initialize = matches!(state, State::Absent | State::Uninitialized);
+    let mut out = json!({
+        "bundle": bundle.name,
+        "db_path": display(&path),
+        "found_state": name,
+        "found_version": found,
+        "current_version": CURRENT_SCHEMA_VERSION,
+        "dry_run": dry_run,
+    });
+    if dry_run {
+        out["would_change"] = json!(changing);
+    } else {
+        let mut applied = Vec::new();
+        if changing {
+            let fail = |e: &dyn std::fmt::Display| {
+                (
+                    format!("Cache migration error: cache migration failed: {e}"),
+                    1,
+                )
+            };
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| fail(&e))?;
+            }
+            let mut conn = connect(&path).map_err(|e| fail(&e))?;
+            conn.pragma_update(None, "journal_mode", "WAL")
+                .map_err(|e| fail(&e))?;
+            applied = upgrade(&mut conn, found.unwrap_or(0)).map_err(|e| fail(&e))?;
+        }
+        out["changed"] = json!(changing);
+        out["applied_versions"] = json!(applied);
+    }
+    let summary = if !changing {
+        format!(
+            "Cache for bundle '{}' is already at schema version {CURRENT_SCHEMA_VERSION}",
+            bundle.name
+        )
+    } else if initialize {
+        let verb = if dry_run {
+            "Dry run: would initialize"
+        } else {
+            "Initialized"
+        };
+        format!(
+            "{verb} cache for bundle '{}' at schema version {CURRENT_SCHEMA_VERSION}",
+            bundle.name
+        )
+    } else {
+        let verb = if dry_run {
+            "Dry run: would migrate"
+        } else {
+            "Migrated"
+        };
+        format!(
+            "{verb} cache for bundle '{}' from schema version {} to {CURRENT_SCHEMA_VERSION}",
+            bundle.name,
+            found.unwrap_or(0)
+        )
+    };
+    Ok((out, summary))
+}

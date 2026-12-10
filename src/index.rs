@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
+use serde_json::{Value, json};
+
+use crate::config::{Bundle, Config};
 use crate::doc::{self, repr_str};
 use crate::md::{self, line_of};
 use crate::paths::{display, rel_posix};
@@ -28,7 +31,6 @@ pub struct ParsedIndex {
 
 pub struct Generated {
     pub body: String,
-    #[allow(dead_code)] // read by `okf index` (CCP-1238)
     pub problems: Vec<(String, PathBuf, String)>,
 }
 
@@ -82,11 +84,16 @@ fn title_case(s: &str) -> String {
     out
 }
 
+/// Whitespace runs render as one space, as okf-core's Markdown formatter writes them.
+fn collapse(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn render_entry(e: &IndexEntry) -> String {
-    let mut line = format!("* {}", md::render_link(&e.title, &e.link));
+    let mut line = format!("* {}", md::render_link(&collapse(&e.title), &e.link));
     if let Some(d) = &e.description {
         line.push_str(" - ");
-        line.push_str(&md::escape_inline(d));
+        line.push_str(&md::escape_inline(&collapse(d)));
     }
     line
 }
@@ -437,6 +444,205 @@ pub fn diff(generated_body: &str, committed: &ParsedIndex) -> Vec<Finding> {
     findings
 }
 
+/// The `okf_version` the root index should declare, and whether `existing` is
+/// already equivalent to `body` plus that declaration. Equivalent means the
+/// same parsed entries, so a file another okf wrote is left byte-for-byte.
+fn root_version(bundle: &Bundle, existing: Option<&doc::Document>, force: bool) -> Option<String> {
+    if bundle.okf_version.is_some() || force {
+        return bundle.okf_version.clone();
+    }
+    let declared = existing?.frontmatter.get("okf_version")?.as_str()?;
+    crate::config::parse_okf_version(declared)
+        .ok()
+        .map(|_| declared.to_string())
+}
+
+fn equivalent(existing: &str, body: &str, root_version: Option<&Option<String>>) -> bool {
+    let Ok(d) = doc::parse(existing) else {
+        return false;
+    };
+    let (old, new) = (parse(&d.body), parse(body));
+    let same_body = old.problems.is_empty() && old.sections == new.sections;
+    let same_version = match root_version {
+        None => d.frontmatter.is_empty(),
+        Some(v) => d.frontmatter.get("okf_version").and_then(Value::as_str) == v.as_deref(),
+    };
+    same_body && same_version
+}
+
+/// Root index content: keep the existing frontmatter text, with only the
+/// `okf_version` line replaced.
+fn render_root(existing: Option<&str>, body: &str, version: Option<&str>) -> String {
+    let yaml = existing
+        .and_then(|c| doc::split_frontmatter(c).ok())
+        .and_then(|(y, _)| y)
+        .unwrap_or("");
+    let mut lines: Vec<String> = yaml
+        .lines()
+        .filter(|l| !l.starts_with("okf_version:"))
+        .map(String::from)
+        .collect();
+    if let Some(v) = version {
+        lines.insert(0, format!("okf_version: {}", repr_str(v)));
+    }
+    if lines.iter().all(|l| l.trim().is_empty()) {
+        return body.to_string();
+    }
+    format!("---\n{}\n---\n{body}", lines.join("\n"))
+}
+
+pub struct DirResult {
+    pub json: Value,
+    pub line: String,
+    pub failed: bool,
+}
+
+/// Generate and (when it differs) write one directory's `index.md`.
+pub fn index_directory(
+    bundle: &Bundle,
+    config: &Config,
+    manifest: &Manifest,
+    dir: &Path,
+    force: bool,
+    label: &str,
+) -> DirResult {
+    let profile = config.profile_for(bundle);
+    let meta = |m: &doc::Frontmatter| crate::validate::meta_findings(m, profile, &config.taxonomy);
+    let (direct, subdirs) = entries_for_directory(dir, manifest);
+    let generated = generate(
+        dir,
+        &direct,
+        &subdirs,
+        &bundle.directory_metadata_file,
+        &meta,
+    );
+    let skipped = generated
+        .problems
+        .iter()
+        .filter(|p| !p.0.is_empty())
+        .count();
+    let mut entries = direct.len() - skipped;
+
+    let mut reserved: Vec<(String, String)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|e| e.path().is_file() && crate::scan::is_reserved(&e.path(), bundle))
+        .map(|e| {
+            (
+                display(&e.path()),
+                e.file_name().to_string_lossy().into_owned(),
+            )
+        })
+        .collect();
+    reserved.sort_by_key(|r| r.1.to_lowercase());
+    let path = dir.join("index.md");
+    let existing = std::fs::read_to_string(&path).ok();
+    let is_root = dir == bundle.bundle_root;
+    let version = is_root.then(|| {
+        root_version(
+            bundle,
+            existing
+                .as_deref()
+                .and_then(|c| doc::parse(c).ok())
+                .as_ref(),
+            force,
+        )
+    });
+    let mut write_conflict = None;
+    if existing
+        .as_deref()
+        .is_none_or(|c| !equivalent(c, &generated.body, version.as_ref()))
+    {
+        let content = match &version {
+            Some(v) => render_root(existing.as_deref(), &generated.body, v.as_deref()),
+            None => generated.body.clone(),
+        };
+        if let Err(e) = std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&path, content)) {
+            write_conflict = Some(format!("could not write {}: {e}", display(&path)));
+            entries = 0;
+        }
+    }
+
+    let scan_problems: Vec<Value> = manifest
+        .problems
+        .iter()
+        .filter(|p| p.path.starts_with(dir))
+        .map(|p| json!({"path": display(&p.path), "kind": p.kind, "message": p.message}))
+        .collect();
+    let problems: Vec<Value> = generated
+        .problems
+        .iter()
+        .map(|p| json!({"concept_id": p.0, "message": p.2}))
+        .collect();
+
+    let mut line = match &write_conflict {
+        Some(c) => format!(
+            "{c}\nindex.md for bundle '{}'{label} was not written due to the conflict above; the existing file is left unchanged.",
+            bundle.name
+        ),
+        None => format!(
+            "Wrote index.md for bundle '{}'{label}: {entries} entries, {} problems, {} scan errors",
+            bundle.name,
+            problems.len(),
+            scan_problems.len()
+        ),
+    };
+    if write_conflict.is_none() && entries == 0 && !reserved.is_empty() {
+        let names: Vec<&str> = reserved.iter().map(|r| r.1.as_str()).collect();
+        line.push_str(&format!(
+            "\nNo index entries were written; {} file(s) in the target directory were excluded by reserved_filenames: {}",
+            reserved.len(),
+            names.join(", ")
+        ));
+    }
+    let failed = !problems.is_empty() || !scan_problems.is_empty() || write_conflict.is_some();
+    let json = json!({
+        "path": display(&path),
+        "entries": entries,
+        "problems": problems,
+        "scan_problems": scan_problems,
+        "excluded_reserved_files": reserved.iter().map(|(p, f)| json!({"path": p, "filename": f})).collect::<Vec<_>>(),
+        "write_conflict": write_conflict,
+    });
+    DirResult { json, line, failed }
+}
+
+/// A root `index.md` whose frontmatter or `okf_version` cannot be read makes writes unsafe.
+pub fn write_safety_problem(bundle: &Bundle) -> Option<String> {
+    let path = bundle.bundle_root.join("index.md");
+    if !path.is_file() {
+        return None;
+    }
+    let root = display(&bundle.bundle_root);
+    let content = match std::fs::read_to_string(&path) {
+        Ok(c) => c,
+        Err(e) => {
+            return Some(format!(
+                "Refusing to write under bundle root {root}: could not read bundle root index.md: {e}"
+            ));
+        }
+    };
+    let d = match doc::parse(&content) {
+        Ok(d) => d,
+        Err(e) => {
+            return Some(format!(
+                "Refusing to write under bundle root {root}: could not parse bundle root index.md frontmatter: {e}"
+            ));
+        }
+    };
+    match d.frontmatter.get("okf_version") {
+        None => None,
+        Some(Value::String(v)) => crate::config::parse_okf_version(v)
+            .err()
+            .map(|e| format!("Refusing to write under bundle root {root}: {e}")),
+        Some(other) => Some(format!(
+            "Refusing to write under bundle root {root}: okf_version must be a string, got {}",
+            doc::py_repr(other)
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,6 +671,33 @@ mod tests {
             )]
         );
         assert_eq!(p.sections[1].1[0].link, "sub/");
+    }
+
+    #[test]
+    fn equivalent_index_is_left_alone() {
+        let body = "# Concept\n\n* [A \\& B](a.md) - x\n";
+        assert!(equivalent(
+            "* [A & B](a.md) - x\n"
+                .replace("* ", "# Concept\n\n* ")
+                .as_str(),
+            body,
+            None
+        ));
+        assert!(!equivalent("# Concept\n\n* [A](a.md)\n", body, None));
+        assert!(equivalent(
+            "---\nokf_version: '0.3'\n---\n# Concept\n\n* [A & B](a.md) - x\n",
+            body,
+            Some(&Some("0.3".into()))
+        ));
+        assert_eq!(
+            render_root(
+                Some("---\ntitle: T\nokf_version: '0.2'\n---\nold\n"),
+                "new\n",
+                Some("0.3")
+            ),
+            "---\nokf_version: '0.3'\ntitle: T\n---\nnew\n"
+        );
+        assert_eq!(render_root(None, "new\n", None), "new\n");
     }
 
     #[test]

@@ -519,6 +519,25 @@ pub fn attribution_findings(fm: &Frontmatter, body: &str) -> Vec<Finding> {
     out
 }
 
+/// Directory metadata: taxonomy only; `_`-prefixed system types are exempt.
+pub fn meta_findings(
+    m: &Frontmatter,
+    profile: Option<&Profile>,
+    project: &Taxonomy,
+) -> Vec<Finding> {
+    match (
+        profile,
+        m.get("type").and_then(Value::as_str).map(str::trim),
+    ) {
+        (Some(p), Some(t)) if !t.is_empty() && !t.starts_with('_') => {
+            taxonomy_finding(t, &p.taxonomy, project)
+                .into_iter()
+                .collect()
+        }
+        _ => vec![],
+    }
+}
+
 fn index_drift(
     bundle: &Bundle,
     manifest: &Manifest,
@@ -527,20 +546,7 @@ fn index_drift(
 ) -> Findings {
     let root = &bundle.bundle_root;
     let mut out = Findings::new();
-    let validate_meta = |m: &Frontmatter| -> Vec<Finding> {
-        // Directory metadata: taxonomy only; `_`-prefixed system types are exempt.
-        match (
-            profile,
-            m.get("type").and_then(Value::as_str).map(str::trim),
-        ) {
-            (Some(p), Some(t)) if !t.is_empty() && !t.starts_with('_') => {
-                taxonomy_finding(t, &p.taxonomy, project)
-                    .into_iter()
-                    .collect()
-            }
-            _ => vec![],
-        }
-    };
+    let validate_meta = |m: &Frontmatter| meta_findings(m, profile, project);
     for dir in index::concept_directories(manifest, root) {
         let path = dir.join("index.md");
         if !path.is_file() {

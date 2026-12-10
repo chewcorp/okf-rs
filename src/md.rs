@@ -40,6 +40,56 @@ pub fn links(markdown: &str) -> Vec<Link> {
     out
 }
 
+/// Visible prose: inline text of paragraphs, headings and table cells, with
+/// code spans and images as a space. Code blocks and raw HTML are dropped.
+pub fn prose(markdown: &str) -> String {
+    let mut out = String::new();
+    let (mut code_block, mut image) = (0, 0);
+    for event in Parser::new_ext(markdown, Options::empty()) {
+        match event {
+            Event::Start(Tag::CodeBlock(_)) => code_block += 1,
+            Event::End(TagEnd::CodeBlock) => code_block -= 1,
+            Event::Start(Tag::Image { .. }) => {
+                image += 1;
+                out.push(' ');
+            }
+            Event::End(TagEnd::Image) => image -= 1,
+            Event::Text(t) if code_block == 0 && image == 0 => out.push_str(&t),
+            Event::Code(_) if image == 0 => out.push(' '),
+            Event::SoftBreak | Event::HardBreak if image == 0 => out.push('\n'),
+            Event::End(
+                TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::TableCell | TagEnd::Item,
+            ) => out.push('\n'),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// `os.path.relpath(target, start)` for absolute paths, POSIX separators,
+/// percent-encoded with `/` kept.
+pub fn relative_href(target: &std::path::Path, start: &std::path::Path) -> String {
+    let t: Vec<_> = target.components().collect();
+    let s: Vec<_> = start.components().collect();
+    let common = t.iter().zip(&s).take_while(|(a, b)| a == b).count();
+    let mut parts: Vec<String> = vec!["..".into(); s.len() - common];
+    parts.extend(
+        t[common..]
+            .iter()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned()),
+    );
+    let rel = parts.join("/");
+    let mut out = String::new();
+    for b in rel.bytes() {
+        if b.is_ascii_alphanumeric() || b"/_.-~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 /// markdown-it `normalizeLink`: percent-encode everything outside mdurl's
 /// safe set, keeping existing `%XX` escapes.
 pub fn normalize_link(url: &str) -> String {
@@ -91,8 +141,26 @@ pub fn unquote(s: &str) -> String {
 /// Escape text so CommonMark reads it back literally inside a line.
 pub fn escape_inline(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        if "\\`*_[]<>&!".contains(c) {
+    for (i, c) in text.char_indices() {
+        // `&` only needs escaping where it would start an entity reference.
+        let entity = c == '&' && {
+            let rest = &text[i + 1..];
+            let name = rest
+                .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '#'))
+                .unwrap_or(rest.len());
+            name > 0 && rest[name..].starts_with(';')
+        };
+        // Intraword `_` cannot open emphasis, so it stays bare (`TIME_WAIT`).
+        let intraword = c == '_'
+            && text[..i]
+                .chars()
+                .next_back()
+                .is_some_and(char::is_alphanumeric)
+            && text[i + 1..]
+                .chars()
+                .next()
+                .is_some_and(char::is_alphanumeric);
+        if ("\\`*_[]<>!".contains(c) && !intraword) || entity {
             out.push('\\');
         }
         out.push(c);
@@ -301,6 +369,23 @@ mod tests {
         assert_eq!(links("[x](<my file.md>)")[0].target, "my%20file.md");
         assert_eq!(l[1].target, "other%20note.md");
         assert!(links("`[x](y.md)`").is_empty());
+    }
+
+    #[test]
+    fn prose_and_hrefs() {
+        assert_eq!(
+            prose("Hi `x` [a](b.md)\n\n```\ncode\n```\n\n- item ![alt](i.png)\n"),
+            "Hi   a\nitem  \n"
+        );
+        let p = std::path::Path::new;
+        assert_eq!(
+            relative_href(p("/r/a/my note.md"), p("/r/b")),
+            "../a/my%20note.md"
+        );
+        assert_eq!(
+            escape_inline("TIME_WAIT & A&amp; _x_"),
+            "TIME_WAIT & A\\&amp; \\_x\\_"
+        );
     }
 
     #[test]

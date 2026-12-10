@@ -91,6 +91,52 @@ enum Command {
         #[arg(long, value_name = "N")]
         budget_chars: Option<u64>,
     },
+    /// Scan a bundle and emit a JSON manifest.
+    Scan {
+        #[command(flatten)]
+        common: Common,
+        #[arg(short, long)]
+        quiet: bool,
+    },
+    /// Generate index.md for a bundle directory.
+    Index {
+        #[command(flatten)]
+        common: Common,
+        /// Directory to generate index for (default: bundle root).
+        #[arg(long, value_name = "PATH")]
+        directory: Option<String>,
+        /// Drop the root okf_version declaration when config omits okf_version.
+        #[arg(long)]
+        force: bool,
+        #[arg(short, long)]
+        quiet: bool,
+        /// Also index nested concept-bearing directories.
+        #[arg(long)]
+        recurse: bool,
+    },
+    /// Bring a bundle's SQLite cache database to the current schema version.
+    MigrateDb {
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Show up to three unlinked lexical neighbours per concept.
+    Similar {
+        #[arg(required = true, value_name = "CONCEPT_ID")]
+        concept_ids: Vec<String>,
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Find visible concept-title mentions without Markdown links.
+    UnlinkedMentions {
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        no_refresh: bool,
+    },
     /// Inspect Markdown links and graph traversal for a bundle.
     Graph {
         #[command(flatten)]
@@ -244,6 +290,163 @@ fn run(cli: Cli) -> Result<u8, Fail> {
                     .unwrap_or(&[]),
             );
             Ok(u8::from(has_problems))
+        }
+        Command::Scan { common, quiet } => {
+            let (_, bundle) = load(&common)?;
+            let m = scan::scan(&bundle);
+            if !quiet {
+                let concepts: Vec<Value> = m
+                    .concepts
+                    .iter()
+                    .map(|e| {
+                        use sha2::Digest;
+                        let bytes = std::fs::read(&e.path).unwrap_or_else(|_| e.content.as_bytes().to_vec());
+                        json!({
+                            "concept_id": e.concept_id,
+                            "path": display(&e.path),
+                            "size": bytes.len(),
+                            "sha256": sha2::Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect::<String>(),
+                            "frontmatter": e.frontmatter,
+                        })
+                    })
+                    .collect();
+                let problems: Vec<Value> = m
+                    .problems
+                    .iter()
+                    .map(
+                        |p| json!({"path": display(&p.path), "kind": p.kind, "message": p.message}),
+                    )
+                    .collect();
+                let cache_problems = cache::problems(&bundle);
+                print_json(
+                    &json!({"bundle": bundle.name, "concepts": concepts, "problems": problems, "cache_problems": cache_problems}),
+                );
+                eprintln!(
+                    "Scanned bundle '{}': {} concepts, {} problems",
+                    bundle.name,
+                    concepts.len(),
+                    problems.len()
+                );
+                print_cache_line(&bundle, &cache_problems);
+                return Ok(0);
+            }
+            Ok(u8::from(!m.problems.is_empty()))
+        }
+        Command::Index {
+            common,
+            directory,
+            force,
+            quiet,
+            recurse,
+        } => {
+            let (cfg, bundle) = load(&common)?;
+            let root = &bundle.bundle_root;
+            let target = directory
+                .map(|d| paths::resolve(std::path::Path::new(&d)))
+                .unwrap_or_else(|| root.clone());
+            if !target.starts_with(root) {
+                return Err(Fail(
+                    format!(
+                        "--directory {} is not under bundle root {}",
+                        display(&target),
+                        display(root)
+                    ),
+                    2,
+                ));
+            }
+            if let Some(problem) = index::write_safety_problem(&bundle) {
+                if !quiet {
+                    let r = json!({"path": display(&target.join("index.md")), "entries": 0,
+                        "problems": [{"concept_id": "", "message": problem}], "scan_problems": [],
+                        "excluded_reserved_files": [], "write_conflict": null});
+                    print_json(&if recurse { json!([r]) } else { r });
+                    eprintln!("{problem}");
+                }
+                return Ok(1);
+            }
+            let m = scan::scan(&bundle);
+            let dirs: Vec<std::path::PathBuf> = if recurse {
+                index::concept_directories(&m, root)
+                    .into_iter()
+                    .filter(|d| d.starts_with(&target))
+                    .collect()
+            } else {
+                vec![target]
+            };
+            let mut results = Vec::new();
+            let mut failed = false;
+            for d in &dirs {
+                let rel = paths::rel_posix(d, root).unwrap_or_default();
+                let label = if recurse && !rel.is_empty() && rel != "." {
+                    format!(" at {}", doc::repr_str(&rel))
+                } else {
+                    String::new()
+                };
+                let r = index::index_directory(&bundle, &cfg, &m, d, force, &label);
+                failed |= r.failed;
+                if !quiet {
+                    eprintln!("{}", r.line);
+                }
+                results.push(r.json);
+            }
+            if !quiet {
+                print_json(&if recurse {
+                    Value::Array(results)
+                } else {
+                    results.remove(0)
+                });
+            }
+            Ok(u8::from(failed))
+        }
+        Command::MigrateDb { common, dry_run } => {
+            let (_, bundle) = load(&common)?;
+            let (out, summary) = cache::migrate(&bundle, dry_run).map_err(|(m, c)| Fail(m, c))?;
+            print_json(&out);
+            eprintln!("{summary}");
+            Ok(0)
+        }
+        Command::Similar {
+            concept_ids,
+            common,
+            json,
+        } => {
+            let (_, bundle) = load(&common)?;
+            let (results, problems) = search::similar(&bundle, &concept_ids)
+                .map_err(|e| Fail(format!("Search configuration error: {e}"), 2))?;
+            if json {
+                let results: Vec<Value> = results
+                    .iter()
+                    .map(|(id, ns)| {
+                        json!({"concept": id, "neighbours": ns.iter().map(|(c, p, s)| json!({"concept_id": c, "path": p, "score": s})).collect::<Vec<_>>()})
+                    })
+                    .collect();
+                print_json(
+                    &json!({"bundle": bundle.name, "results": results, "problems": problems}),
+                );
+            } else {
+                for (id, ns) in &results {
+                    println!("{id}");
+                    for (_, p, s) in ns {
+                        println!("  {p}  {s:?}");
+                    }
+                }
+                for p in &problems {
+                    eprintln!(
+                        "{}: {}",
+                        p["concept_id"].as_str().unwrap_or(""),
+                        p["message"].as_str().unwrap_or("")
+                    );
+                }
+            }
+            Ok(0)
+        }
+        Command::UnlinkedMentions { common, no_refresh } => {
+            let (_, bundle) = load(&common)?;
+            let (out, summary) = search::unlinked_mentions(&bundle, !no_refresh)
+                .map_err(|e| Fail(format!("Unlinked mention configuration error: {e}"), 2))?;
+            print_json(&out);
+            eprintln!("{summary}");
+            Ok(0)
         }
         Command::Graph {
             common,

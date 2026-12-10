@@ -190,7 +190,7 @@ fn url_path(url: &str) -> Option<&str> {
     Some(&url[..end])
 }
 
-fn resolve_link(
+pub fn resolve_link(
     bundle: &Bundle,
     source: &Entry,
     link: md::Link,
