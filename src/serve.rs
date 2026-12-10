@@ -132,6 +132,7 @@ fn reason(status: u16) -> &'static str {
         200 => "OK",
         301 => "Moved Permanently",
         404 => "Not Found",
+        403 => "Forbidden",
         405 => "Method Not Allowed",
         _ => "Bad Request",
     }
@@ -225,21 +226,44 @@ pub fn respond(rules: &Rules, method: &str, target: &str) -> Response {
     }
 }
 
+/// Blocks DNS rebinding: a browser sends the attacker's domain as Host, so
+/// only `localhost` and IP literals are served.
+fn host_allowed(host: &str) -> bool {
+    let name = match host.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().unwrap_or(""),
+        None => host.rsplit_once(':').map_or(host, |(h, _)| h),
+    };
+    name.eq_ignore_ascii_case("localhost") || name.parse::<std::net::IpAddr>().is_ok()
+}
+
 fn handle(rules: &Rules, stream: TcpStream) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut line = String::new();
     reader.read_line(&mut line)?;
-    // Headers are not needed; drain them.
+    let mut host_ok = true;
     let mut header = String::new();
     while reader.read_line(&mut header)? > 2 {
+        if let Some((k, v)) = header.split_once(':')
+            && k.eq_ignore_ascii_case("host")
+        {
+            host_ok = host_allowed(v.trim());
+        }
         header.clear();
     }
     let mut it = line.split_whitespace();
     let (Some(method), Some(target)) = (it.next(), it.next()) else {
         return Ok(());
     };
-    let mut r = respond(rules, method, target);
+    let mut r = if host_ok {
+        respond(rules, method, target)
+    } else {
+        Response {
+            status: 403,
+            headers: vec![("Content-Type", "text/plain; charset=utf-8".into())],
+            body: b"403 Forbidden\n".to_vec(),
+        }
+    };
     if r.status == 404 {
         r.body = b"404 Not Found\n".to_vec();
         r.headers
@@ -367,5 +391,21 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_file(&outside);
+    }
+
+    #[test]
+    fn host_header_rules() {
+        for ok in [
+            "localhost:8080",
+            "127.0.0.1:8080",
+            "[::1]:8080",
+            "192.168.1.5",
+            "LOCALHOST",
+        ] {
+            assert!(host_allowed(ok), "{ok}");
+        }
+        for bad in ["evil.example:8080", "localhost.evil.example", ""] {
+            assert!(!host_allowed(bad), "{bad}");
+        }
     }
 }
