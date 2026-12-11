@@ -105,6 +105,8 @@ impl Rules {
         let mut out: Vec<String> = walkdir::WalkDir::new(&self.root)
             .min_depth(1)
             .into_iter()
+            // Skip denied subtrees (.git, fleeting/) instead of walking them.
+            .filter_entry(|e| !Self::hard_denied(&e.file_name().to_string_lossy()))
             .filter_map(Result::ok)
             .filter(|e| e.path().is_file())
             .filter_map(|e| {
