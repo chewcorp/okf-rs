@@ -1,7 +1,7 @@
 //! `serve`: read-only localhost HTTP for one bundle, with okf-core's deny
 //! rules and its `/.okf/` browser adapter.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -125,6 +125,8 @@ pub struct Response {
     pub status: u16,
     pub headers: Vec<(&'static str, String)>,
     pub body: Vec<u8>,
+    /// A served file and its length, streamed in place of `body`.
+    pub file: Option<(std::fs::File, u64)>,
 }
 
 fn reason(status: u16) -> &'static str {
@@ -165,6 +167,7 @@ fn ok(body: Vec<u8>, ty: &str) -> Response {
         status: 200,
         headers: vec![("Content-Type", ty.to_string())],
         body,
+        file: None,
     }
 }
 
@@ -173,6 +176,7 @@ fn status(code: u16) -> Response {
         status: code,
         headers: vec![],
         body: vec![],
+        file: None,
     }
 }
 
@@ -222,8 +226,12 @@ pub fn respond(rules: &Rules, method: &str, target: &str) -> Response {
     } else if !candidate.is_file() || !rules.permitted(&rel) {
         return status(404);
     }
-    match std::fs::read(&candidate) {
-        Ok(body) => ok(body, content_type(&candidate.to_string_lossy())),
+    let opened = std::fs::File::open(&candidate).and_then(|f| Ok((f.metadata()?.len(), f)));
+    match opened {
+        Ok((len, f)) => Response {
+            file: Some((f, len)),
+            ..ok(vec![], content_type(&candidate.to_string_lossy()))
+        },
         Err(_) => status(404),
     }
 }
@@ -264,6 +272,7 @@ fn handle(rules: &Rules, stream: TcpStream) -> std::io::Result<()> {
             status: 403,
             headers: vec![("Content-Type", "text/plain; charset=utf-8".into())],
             body: b"403 Forbidden\n".to_vec(),
+            file: None,
         }
     };
     if r.status == 404 {
@@ -278,11 +287,16 @@ fn handle(rules: &Rules, stream: TcpStream) -> std::io::Result<()> {
     }
     head.push_str(&format!(
         "Content-Length: {}\r\nConnection: close\r\n\r\n",
-        r.body.len()
+        r.file.as_ref().map_or(r.body.len() as u64, |(_, len)| *len)
     ));
     out.write_all(head.as_bytes())?;
     if method != "HEAD" {
-        out.write_all(&r.body)?;
+        match &r.file {
+            Some((f, len)) => {
+                std::io::copy(&mut f.take(*len), &mut out)?;
+            }
+            None => out.write_all(&r.body)?,
+        }
     }
     out.flush()
 }
@@ -379,6 +393,9 @@ mod tests {
         for method in ["POST", "PUT", "DELETE", "PATCH"] {
             assert_eq!(respond(&rules, method, "/notes/a.md").status, 405);
         }
+        let served = respond(&rules, "GET", "/notes/a.md");
+        let (_, len) = served.file.expect("file is streamed, not buffered");
+        assert!(served.body.is_empty() && len > 0);
         let moved = respond(&rules, "GET", "//notes");
         assert_eq!(moved.status, 301);
         assert!(moved.headers.contains(&("Location", "/notes/".to_string())));
