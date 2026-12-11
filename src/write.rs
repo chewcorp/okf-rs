@@ -895,6 +895,85 @@ pub fn stable_id(
     Ok((id, None))
 }
 
+/// Append `- [title](href)` bullets under the `level` heading `heading`
+/// (created at the end when absent), skipping any href the section already
+/// links. Text outside the insertion point keeps its bytes.
+pub fn append_section_links(
+    content: &str,
+    heading: &str,
+    level: u8,
+    items: &[(String, String)],
+) -> String {
+    let body_start = match doc::split_frontmatter(content) {
+        Ok((_, body)) => content.len() - body.len(),
+        Err(_) => 0,
+    };
+    let body = &content[body_start..];
+    let line_starts: Vec<usize> = std::iter::once(0)
+        .chain(body.match_indices('\n').map(|(i, _)| i + 1))
+        .collect();
+    let at_line = |line: usize| line_starts.get(line - 1).copied().unwrap_or(body.len());
+    let headings = md::top_level_headings(body);
+    let found = headings
+        .iter()
+        .position(|h| h.level == level && h.text == heading.trim());
+    let (start, end) = match found {
+        Some(i) => {
+            let start = at_line(headings[i].line + 1);
+            let end = headings[i + 1..]
+                .iter()
+                .find(|h| h.level <= level)
+                .map_or(body.len(), |h| at_line(h.line));
+            (start.min(end), end)
+        }
+        None => (body.len(), body.len()),
+    };
+    let section = &body[start..end];
+    let mut seen: std::collections::HashSet<String> = md::links(section)
+        .iter()
+        .map(|l| md::normalize_link(&l.target))
+        .collect();
+    let lines: Vec<String> = items
+        .iter()
+        .filter(|(_, href)| seen.insert(md::normalize_link(href)))
+        .map(|(title, href)| format!("- {}", md::render_link(title, href)))
+        .collect();
+    if lines.is_empty() {
+        return content.to_string();
+    }
+    let block = lines.join("\n");
+    let abs = |i: usize| body_start + i;
+    if found.is_none() {
+        let kept = content.trim_end();
+        let gap = if kept.is_empty() { "" } else { "\n\n" };
+        return format!(
+            "{kept}{gap}{} {}\n\n{block}\n",
+            "#".repeat(level.into()),
+            heading.trim()
+        );
+    }
+    let kept = section.trim_end();
+    let last = kept.lines().last().unwrap_or("").trim_start();
+    let sep = if kept.is_empty() || last.starts_with("- ") || last.starts_with("* ") {
+        "\n"
+    } else {
+        "\n\n"
+    };
+    let rest = &section[kept.len()..];
+    let tail = if abs(end) < content.len() && rest.matches('\n').count() < 2 {
+        "\n\n"
+    } else if rest.is_empty() {
+        "\n"
+    } else {
+        rest
+    };
+    format!(
+        "{}{sep}{block}{tail}{}",
+        &content[..abs(start + kept.len())],
+        &content[abs(end)..]
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -990,6 +1069,52 @@ mod tests {
                 Path::new("/r")
             ),
             "/a%20b/c.md#x"
+        );
+    }
+    #[test]
+    fn section_links_append_once() {
+        let items = vec![
+            ("Beta".to_string(), "beta.md".to_string()),
+            ("G_x".into(), "sub/g.md".into()),
+        ];
+        let doc = "---\ntype: note\n---\n# A\n\nText.\n";
+        let once = append_section_links(doc, "See also", 2, &items);
+        assert_eq!(
+            once,
+            "---\ntype: note\n---\n# A\n\nText.\n\n## See also\n\n- [Beta](beta.md)\n- [G_x](sub/g.md)\n"
+        );
+        assert_eq!(append_section_links(&once, "See also", 2, &items), once);
+        let existing = "# A\n\n## See also\n\n- [Beta](beta.md)\n\n## Notes\n\nx\n";
+        assert_eq!(
+            append_section_links(existing, "See also", 2, &items),
+            "# A\n\n## See also\n\n- [Beta](beta.md)\n- [G_x](sub/g.md)\n\n## Notes\n\nx\n"
+        );
+        let prose = "## See also\n\nSome text.\n";
+        assert_eq!(
+            append_section_links(prose, "See also", 2, &items[..1]),
+            "## See also\n\nSome text.\n\n- [Beta](beta.md)\n"
+        );
+    }
+
+    #[test]
+    fn section_links_edge_layouts() {
+        let items = [("B".to_string(), "b.md".to_string())];
+        assert_eq!(
+            append_section_links("---\ntitle: A\n---\n", "See also", 2, &items),
+            "---\ntitle: A\n---\n\n## See also\n\n- [B](b.md)\n"
+        );
+        assert_eq!(
+            append_section_links("# A\n\n## See also\n## Next\n", "See also", 2, &items),
+            "# A\n\n## See also\n\n- [B](b.md)\n\n## Next\n"
+        );
+        assert_eq!(
+            append_section_links(
+                "## See also\r\n\r\nText\r\n \r\n## Next\r\n",
+                "See also",
+                2,
+                &items
+            ),
+            "## See also\r\n\r\nText\n\n- [B](b.md)\r\n \r\n## Next\r\n"
         );
     }
 }

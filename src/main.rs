@@ -5,12 +5,14 @@ mod config;
 mod context;
 mod doc;
 mod graph;
+mod graph_report;
 mod index;
 mod listing;
 mod md;
 mod paths;
 mod scan;
 mod search;
+mod serve;
 mod validate;
 mod write;
 
@@ -137,6 +139,18 @@ enum Command {
         common: Common,
         #[arg(long)]
         no_refresh: bool,
+        /// Write selected suggestions into their source concept's body as inline Markdown links
+        #[arg(long)]
+        apply: bool,
+        /// With --apply, restrict which suggestions to write (repeatable)
+        #[arg(long = "select", value_name = "SOURCE_ID:TARGET_ID")]
+        select: Vec<String>,
+        /// With --apply, the section heading applied suggestions are appended under
+        #[arg(long, default_value = "See also", value_name = "TEXT")]
+        heading: String,
+        /// With --apply, the heading level (1-6) for --heading
+        #[arg(long, default_value_t = 2, value_name = "N", value_parser = clap::value_parser!(u8).range(1..=6))]
+        heading_level: u8,
     },
     /// Relocate a concept file, rewriting inbound Markdown links across the bundle.
     Move {
@@ -250,6 +264,31 @@ enum Command {
         depth: u64,
         #[arg(long)]
         broken: bool,
+    },
+    /// Write generated graph diagnostics and a selected-only SUMMARY.md rollup
+    GraphReport {
+        #[arg(long, value_name = "PATH")]
+        config: Option<String>,
+        /// Named bundle (repeatable; default: all configured bundles)
+        #[arg(long = "bundle", value_name = "NAME")]
+        bundles: Vec<String>,
+        /// Output directory (default: <project-root>/wiki-graph-out)
+        #[arg(long, value_name = "DIR")]
+        output: Option<std::path::PathBuf>,
+        /// Print a compact run-result JSON object on stdout
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show essential onboarding guidance and discovery pointers
+    Orient,
+    /// Serve one bundle read-only on localhost
+    Serve {
+        #[command(flatten)]
+        common: Common,
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        #[arg(long, default_value_t = 8080)]
+        port: u16,
     },
 }
 
@@ -563,12 +602,104 @@ fn run(cli: Cli) -> Result<u8, Fail> {
             }
             Ok(0)
         }
-        Command::UnlinkedMentions { common, no_refresh } => {
+        Command::UnlinkedMentions {
+            common,
+            no_refresh,
+            apply,
+            select,
+            heading,
+            heading_level,
+        } => {
             let (_, bundle) = load(&common)?;
             let (out, summary) = search::unlinked_mentions(&bundle, !no_refresh)
                 .map_err(|e| Fail(format!("Unlinked mention configuration error: {e}"), 2))?;
-            print_json(&out);
-            eprintln!("{summary}");
+            if !apply {
+                print_json(&out);
+                eprintln!("{summary}");
+                return Ok(0);
+            }
+            let all = out["suggestions"].as_array().cloned().unwrap_or_default();
+            let pair = |s: &Value| {
+                (
+                    s["source_concept_id"].as_str().unwrap_or("").to_string(),
+                    s["target_concept_id"].as_str().unwrap_or("").to_string(),
+                )
+            };
+            let selected: Vec<Value> = if select.is_empty() {
+                all
+            } else {
+                let mut wanted = Vec::new();
+                for raw in &select {
+                    match raw.split_once(':') {
+                        Some((s, t)) if !s.is_empty() && !t.is_empty() => {
+                            let p = (s.to_string(), t.to_string());
+                            if !wanted.contains(&p) {
+                                wanted.push(p);
+                            }
+                        }
+                        _ => {
+                            return Err(Fail(
+                                format!(
+                                    "Invalid --select value {}: expected SOURCE_ID:TARGET_ID",
+                                    doc::repr_str(raw)
+                                ),
+                                2,
+                            ));
+                        }
+                    }
+                }
+                let unmatched: Vec<String> = wanted
+                    .iter()
+                    .filter(|p| !all.iter().any(|s| pair(s) == **p))
+                    .map(|(s, t)| format!("{s}:{t}"))
+                    .collect();
+                if !unmatched.is_empty() {
+                    return Err(Fail(
+                        format!(
+                            "--select pair(s) not found among discovered suggestions: {}",
+                            unmatched.join(", ")
+                        ),
+                        2,
+                    ));
+                }
+                all.into_iter()
+                    .filter(|s| wanted.contains(&pair(s)))
+                    .collect()
+            };
+            let mut by_file: std::collections::BTreeMap<String, Vec<(String, String)>> =
+                Default::default();
+            for s in &selected {
+                by_file
+                    .entry(s["source_path"].as_str().unwrap_or("").to_string())
+                    .or_default()
+                    .push((
+                        s["target_title"].as_str().unwrap_or("").to_string(),
+                        s["target_href"].as_str().unwrap_or("").to_string(),
+                    ));
+            }
+            let mut updated = Vec::new();
+            for (path, items) in &by_file {
+                let content = std::fs::read_to_string(path)
+                    .map_err(|e| Fail(format!("could not read {path}: {e}"), 1))?;
+                let next = write::append_section_links(&content, &heading, heading_level, items);
+                if next != content {
+                    std::fs::write(path, next)
+                        .map_err(|e| Fail(format!("could not write {path}: {e}"), 1))?;
+                    updated.push(path.clone());
+                }
+            }
+            print_json(&json!({
+                "bundle": bundle.name,
+                "applied_suggestions": selected,
+                "updated_files": updated,
+                "problems": out["problems"],
+            }));
+            eprintln!(
+                "{} link suggestion(s) selected in bundle {}: {} file(s) updated",
+                selected.len(),
+                doc::repr_str(&bundle.name),
+                updated.len()
+            );
             Ok(0)
         }
         Command::Move {
@@ -852,6 +983,45 @@ fn run(cli: Cli) -> Result<u8, Fail> {
                 g.broken_links.len()
             );
             print_cache_line(&bundle, &cache_problems);
+            Ok(0)
+        }
+        Command::GraphReport {
+            config,
+            bundles,
+            output,
+            json,
+        } => {
+            let cfg = load_config(config.as_deref())?;
+            let result =
+                graph_report::run(&cfg, &bundles, output.as_deref()).map_err(|e| Fail(e, 2))?;
+            if json {
+                println!("{result}");
+            } else {
+                eprintln!(
+                    "Wrote graph report for {} bundle(s) ({} ok, 0 failed)",
+                    result["selected_bundle_names"]
+                        .as_array()
+                        .map_or(0, Vec::len),
+                    result["rows"].as_array().map_or(0, Vec::len),
+                );
+            }
+            Ok(0)
+        }
+        Command::Orient => {
+            print!("{}", include_str!("orient.md"));
+            Ok(0)
+        }
+        Command::Serve { common, host, port } => {
+            let (cfg, bundle) = load(&common)?;
+            let listener = serve::bind(&bundle, &host, port)
+                .map_err(|e| Fail(format!("Serve error: {e}"), 1))?;
+            let port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
+            let host = serve::url_host(&host);
+            println!(
+                "Serving bundle {} at http://{host}:{port}/ (browse http://{host}:{port}/.okf/ ; Ctrl-C to stop)",
+                doc::repr_str(&bundle.name)
+            );
+            serve::serve(listener, serve::Rules::new(&bundle, &cfg));
             Ok(0)
         }
     }
