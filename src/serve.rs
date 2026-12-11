@@ -310,8 +310,19 @@ pub fn bind(bundle: &Bundle, host: &str, port: u16) -> Result<TcpListener, Strin
             bundle.bundle_root.display()
         ));
     }
-    TcpListener::bind((host, port))
-        .map_err(|e| format!("Cannot listen on http://{host}:{port}/: {e}"))
+    TcpListener::bind((host, port)).map_err(|e| {
+        let host = url_host(host);
+        format!("Cannot listen on http://{host}:{port}/: {e}")
+    })
+}
+
+/// `host` as it goes in a URL: an IPv6 literal needs brackets.
+pub fn url_host(host: &str) -> String {
+    if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    }
 }
 
 pub fn serve(listener: TcpListener, rules: Rules) {
@@ -415,6 +426,13 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_file(&outside);
+    }
+
+    #[test]
+    fn url_hosts() {
+        assert_eq!(url_host("::1"), "[::1]");
+        assert_eq!(url_host("127.0.0.1"), "127.0.0.1");
+        assert_eq!(url_host("localhost"), "localhost");
     }
 
     #[test]
