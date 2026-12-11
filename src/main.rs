@@ -1016,12 +1016,7 @@ fn run(cli: Cli) -> Result<u8, Fail> {
             let listener = serve::bind(&bundle, &host, port)
                 .map_err(|e| Fail(format!("Serve error: {e}"), 1))?;
             let port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
-            // An IPv6 literal needs brackets in a URL.
-            let host = if host.contains(':') {
-                format!("[{host}]")
-            } else {
-                host
-            };
+            let host = serve::url_host(&host);
             println!(
                 "Serving bundle {} at http://{host}:{port}/ (browse http://{host}:{port}/.okf/ ; Ctrl-C to stop)",
                 doc::repr_str(&bundle.name)
