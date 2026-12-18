@@ -81,7 +81,8 @@ pub fn validate(bundle: &Bundle, config: &Config) -> Findings {
         f.extend(provenance_findings(&e.content));
         f.extend(attribution_findings(&e.frontmatter, &e.body));
         if !f.is_empty() {
-            findings.insert(e.path.clone(), f);
+            // Append: insert would drop a scan error already stored for this path.
+            findings.entry(e.path.clone()).or_default().extend(f);
         }
     }
     for (path, f) in index_drift(bundle, &manifest, profile, &config.taxonomy) {
