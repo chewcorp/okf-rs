@@ -1,0 +1,16 @@
+{
+  "bundle": "demo",
+  "concepts": [
+    {
+      "concept_id": "notes/missing-type",
+      "path": "{BUNDLE_ROOT}/notes/missing-type.md",
+      "size": 68,
+      "sha256": "411a174313c34c2a8b7d90f88ee860434fd3599de09c1cfdcf7803479724c4da",
+      "frontmatter": {
+        "title": "No Type"
+      }
+    }
+  ],
+  "problems": [],
+  "cache_problems": []
+}
