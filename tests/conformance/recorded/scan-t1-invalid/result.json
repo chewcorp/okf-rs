@@ -1,0 +1,16 @@
+{
+  "id": "scan-t1-invalid",
+  "tier": "T1",
+  "fixture": "t1-invalid",
+  "argv": [
+    "scan",
+    "--config",
+    "{BUNDLE_ROOT}/okf-core.toml",
+    "--bundle",
+    "demo"
+  ],
+  "exit_code": 0,
+  "stdout": "stdout.txt",
+  "stderr": "stderr.txt",
+  "tree_after": null
+}

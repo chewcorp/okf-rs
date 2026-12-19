@@ -1,0 +1,40 @@
+{
+  "bundle": "demo",
+  "concepts": [
+    {
+      "concept_id": "notes/alpha",
+      "path": "{BUNDLE_ROOT}/notes/alpha.md",
+      "size": 152,
+      "sha256": "ef993a6153c420f2ad8d5d3fd7b2d512594c1a187f407571c91c5e2837b93805",
+      "frontmatter": {
+        "type": "concept",
+        "title": "Alpha Note",
+        "description": "A small alpha concept for conformance."
+      }
+    },
+    {
+      "concept_id": "notes/beta",
+      "path": "{BUNDLE_ROOT}/notes/beta.md",
+      "size": 156,
+      "sha256": "549ad8431c369f6bda2ee86db0b75c03fd2d59bb3f294f403b848ea29e65a40b",
+      "frontmatter": {
+        "type": "concept",
+        "title": "Beta Note",
+        "description": "A beta concept that mentions widgets once."
+      }
+    },
+    {
+      "concept_id": "notes/gamma",
+      "path": "{BUNDLE_ROOT}/notes/gamma.md",
+      "size": 144,
+      "sha256": "18f929cbf6fea493fa452c4116717a7645d36776f537a70569e2425b0bb06bf8",
+      "frontmatter": {
+        "type": "concept",
+        "title": "Gamma Note",
+        "description": "An orphan concept with no links."
+      }
+    }
+  ],
+  "problems": [],
+  "cache_problems": []
+}
