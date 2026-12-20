@@ -1,0 +1,5 @@
+[bundles.demo]
+bundle_root = "."
+okf_version = "0.3"
+include = ["**/*.md"]
+stable_id_field = "x-stable-id"

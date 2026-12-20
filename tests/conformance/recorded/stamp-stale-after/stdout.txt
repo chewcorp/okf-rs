@@ -1,0 +1,5 @@
+{
+  "bundle": "demo",
+  "path": "{BUNDLE_ROOT}/notes/alpha.md",
+  "changed": true
+}

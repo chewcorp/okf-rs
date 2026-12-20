@@ -1,0 +1,11 @@
+{
+  "bundle": "demo",
+  "source": "{BUNDLE_ROOT}/notes/alpha.md",
+  "dest": "{BUNDLE_ROOT}/archive/alpha.md",
+  "moved": true,
+  "updated_files": [
+    "{BUNDLE_ROOT}/beta.md",
+    "{BUNDLE_ROOT}/notes/alpha.md"
+  ],
+  "regenerated_indexes": []
+}
