@@ -1,1 +1,1 @@
-Moved {BUNDLE_ROOT}/notes/alpha.md to {BUNDLE_ROOT}/archive/alpha.md; updated 2 referring file(s), regenerated 0 index(es)
+Moved {BUNDLE_ROOT}/notes/alpha.md to {BUNDLE_ROOT}/archive/alpha.md; updated 1 referring file(s), regenerated 0 index(es)

@@ -7,7 +7,6 @@ generated:
   by: human:alice
   at: 2026-12-14 09:00:00+00:00
 ---
-
 # Alpha
 
 See [Beta](../beta.md) and [Missing](missing.md).

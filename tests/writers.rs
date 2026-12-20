@@ -53,6 +53,35 @@ fn okf(root: &Path, args: &[&str]) -> std::process::Output {
 }
 
 #[test]
+fn move_creates_destination_parent_only_when_applied() {
+    let root = std::env::temp_dir().join(format!("okf-rs-move-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    copy_dir(Path::new(FIXTURE), &root);
+
+    let args = ["move", "notes/alpha.md", "archive/nested/alpha.md"];
+    let mut dry_args = args.to_vec();
+    dry_args.push("--dry-run");
+    let dry = okf(&root, &dry_args);
+    assert!(
+        dry.status.success(),
+        "{}",
+        String::from_utf8_lossy(&dry.stderr)
+    );
+    assert!(!root.join("archive").exists());
+    assert!(root.join("notes/alpha.md").is_file());
+
+    let moved = okf(&root, &args);
+    assert!(
+        moved.status.success(),
+        "{}",
+        String::from_utf8_lossy(&moved.stderr)
+    );
+    assert!(root.join("archive/nested/alpha.md").is_file());
+    assert!(!root.join("notes/alpha.md").exists());
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn writers_are_idempotent_and_valid() {
     let cases: &[(&str, &[&str])] = &[
         (

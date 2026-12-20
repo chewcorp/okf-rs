@@ -7,7 +7,6 @@ verified:
 - by: process:nightly
   at: 2026-12-14 09:00:00+01:00
 ---
-
 # Alpha
 
 See [Beta](../beta.md) and [Missing](missing.md).

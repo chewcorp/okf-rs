@@ -4,8 +4,7 @@
   "dest": "{BUNDLE_ROOT}/archive/alpha.md",
   "moved": true,
   "updated_files": [
-    "{BUNDLE_ROOT}/beta.md",
-    "{BUNDLE_ROOT}/notes/alpha.md"
+    "{BUNDLE_ROOT}/beta.md"
   ],
   "regenerated_indexes": []
 }
