@@ -2,7 +2,7 @@
 
 This repository is the language-neutral oracle for the okf implementations (okf-core, okf-go, okf-rs, okf-ts). It is held apart from all of them. okf-core records it. Each implementation runs its own `okf` binary against the fixtures and compares. The comparison does not need Python.
 
-Parity rules are P2 and P3 in the ports parity requirements (`PARITY-REQUIREMENTS.md`, kept in chewcorp/workspace-knowledge-management). This file is the runner contract for those rules. Tier T1 is recorded now. Later tiers add cases; they do not change this contract.
+Parity rules are P2, P3 and P5 in the [ports parity requirements](https://github.com/chewcorp/workspace-knowledge-management/blob/main/docs/PARITY-REQUIREMENTS.md). This file is the runner contract for T1 read cases and T2/T3 writer cases.
 
 ## What a port reads
 
@@ -28,7 +28,9 @@ Pin a tag or commit of this repository the way a consumer pins a skills repo. Ea
    - **stderr, and stdout that is not JSON.** Replace the root text in either separator style, at the same kind of boundary. A bare root inside JSON text such as `"bundle_root": "/tmp/fixture"` becomes `"bundle_root": "{BUNDLE_ROOT}"`. Turn `\` separators that follow the token into `/`, so `C:\bundle\okf-core.toml` becomes `{BUNDLE_ROOT}/okf-core.toml`.
 6. Compare, using the rules below.
 
-`tree_after` is `null` for every case in this corpus. Skip the tree. Writer tiers will set it to `"after"` and store the fixture tree after the command in `recorded/<id>/after/`. The runner will then compare file bytes at relative POSIX paths and will ignore a top-level `.okf-cache/` directory. That check is not part of T1.
+**Writer trees (P5).** If `tree_after` is `null`, skip the tree. If it is `"after"`, compare the resulting fixture tree with `recorded/<id>/after/` before deleting the working copy. Compare files by relative POSIX path, ignoring the top-level `.okf-cache/` directory. Require the same files and resulting data (including frontmatter values, link targets, log entries, and index entries), valid OKF documents, and no unrelated changes. Do not compare Markdown/YAML bytes between implementations: formatting such as key order and paragraph wrapping can differ. A repeated write should be a no-op within the same implementation, except for operations designed to append, such as `log-append`.
+
+The `stable-id-existing` case uses `--write` on a concept that already has an ID, so it checks that the existing ID is returned and nothing is rewritten. The `graph-repair` case has no resolver plugin and checks that a broken link is reported without changing files.
 
 Fixture files do not contain the token `{BUNDLE_ROOT}`.
 
@@ -67,10 +69,10 @@ Match them as a multiset. The identity of a finding is:
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python scripts/conformance.py --write   # record stdout, stderr, exit codes, stamp.json
+.venv/bin/python scripts/conformance.py --write   # record CLI output, writer trees, and stamp.json
 .venv/bin/python scripts/conformance.py --check   # fail if the installed okf has drifted
 ```
 
-To record a newer okf-core, move the pin in `requirements.txt`, reinstall, and run `--write`. CI runs `--check` and the comparison tests on every pull request. `--write` reads `okf --version` from the installed binary and stores that version in `stamp.json`. The self-check fails when the installed version and the stamp disagree, and when stdout, stderr, or the exit code disagree.
+To record a newer okf-core, move the pin in `requirements.txt`, reinstall, and run `--write`. Set `"tree_after": "after"` in the authored case to record its post-command tree. CI runs `--check` and the comparison tests on every pull request. `--write` reads `okf --version` from the installed binary and stores that version in `stamp.json`. The self-check verifies the stamp, CLI outputs, and writer trees against a fresh run of the same pinned okf-core. It checks tree bytes for recording drift, not for cross-port parity.
 
 Search scores come from SQLite FTS5 bm25. Record and check the corpus with the system Python on Ubuntu 24.04 so the SQLite version in the stamp stays the one CI uses. A different SQLite can change scores by more than `1e-6` without an okf-core change.

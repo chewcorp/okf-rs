@@ -1,0 +1,19 @@
+{
+  "id": "stamp-stale-after",
+  "tier": "T3",
+  "fixture": "writers",
+  "argv": [
+    "stamp-stale-after",
+    "notes/alpha.md",
+    "--stale-after",
+    "2027-06-30",
+    "--config",
+    "{BUNDLE_ROOT}/okf-core.toml",
+    "--bundle",
+    "demo"
+  ],
+  "exit_code": 0,
+  "stdout": "stdout.txt",
+  "stderr": "stderr.txt",
+  "tree_after": "after"
+}

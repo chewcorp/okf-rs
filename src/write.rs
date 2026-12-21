@@ -318,8 +318,7 @@ fn append_item(content: &str, key: &str, all: &Value, item: &Value) -> Result<St
 
 // ---------- targets ----------
 
-/// A bundle-relative or absolute document path, inside the bundle and not a symlink.
-pub fn resolve_target(bundle: &Bundle, raw: &str, allow_missing: bool) -> Result<PathBuf, Fail> {
+fn resolve_document_path(bundle: &Bundle, raw: &str) -> Result<PathBuf, Fail> {
     let root = &bundle.bundle_root;
     let raw = Path::new(raw);
     let candidate = if raw.is_absolute() {
@@ -337,6 +336,12 @@ pub fn resolve_target(bundle: &Bundle, raw: &str, allow_missing: bool) -> Result
             display(root)
         )));
     }
+    Ok(resolved)
+}
+
+/// A bundle-relative or absolute document path, inside the bundle and not a symlink.
+pub fn resolve_target(bundle: &Bundle, raw: &str, allow_missing: bool) -> Result<PathBuf, Fail> {
+    let resolved = resolve_document_path(bundle, raw)?;
     if !resolved.exists() {
         if !allow_missing {
             return Err(fail1("Document change target does not exist"));
@@ -718,7 +723,7 @@ pub fn move_concept(
 ) -> Result<MoveOutcome, Fail> {
     let root = &bundle.bundle_root;
     let src = resolve_target(bundle, source, false)?;
-    let dst = resolve_target(bundle, dest, true)?;
+    let dst = resolve_document_path(bundle, dest)?;
     let source_id = graph::concept_id_for(&src, bundle)
         .ok_or_else(|| fail1(format!("{} is not a concept path", display(&src))))?;
     graph::concept_id_for(&dst, bundle)
@@ -778,6 +783,10 @@ pub fn move_concept(
             && l.target_concept_id.as_deref() != Some(source_id.as_str())
     }) {
         add(l, dest_dir, &l.target_path);
+    }
+    if !dry_run {
+        std::fs::create_dir_all(dest_dir)
+            .map_err(|e| fail1(format!("could not create {}: {e}", display(dest_dir))))?;
     }
     let mut updated = Vec::new();
     for (file, rewrites) in &by_file {

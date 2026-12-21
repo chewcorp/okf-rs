@@ -1,0 +1,13 @@
+{
+  "path": "{BUNDLE_ROOT}/index.md",
+  "entries": 1,
+  "problems": [],
+  "scan_problems": [],
+  "excluded_reserved_files": [
+    {
+      "path": "{BUNDLE_ROOT}/log.md",
+      "filename": "log.md"
+    }
+  ],
+  "write_conflict": null
+}

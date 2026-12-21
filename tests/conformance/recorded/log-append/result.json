@@ -1,0 +1,19 @@
+{
+  "id": "log-append",
+  "tier": "T3",
+  "fixture": "writers",
+  "argv": [
+    "log-append",
+    "Added the beta note.",
+    "--date",
+    "2026-12-14",
+    "--config",
+    "{BUNDLE_ROOT}/okf-core.toml",
+    "--bundle",
+    "demo"
+  ],
+  "exit_code": 0,
+  "stdout": "stdout.txt",
+  "stderr": "stderr.txt",
+  "tree_after": "after"
+}

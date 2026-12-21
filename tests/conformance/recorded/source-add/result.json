@@ -1,0 +1,23 @@
+{
+  "id": "source-add",
+  "tier": "T3",
+  "fixture": "writers",
+  "argv": [
+    "source-add",
+    "beta.md",
+    "--resource",
+    "https://example.com/beta",
+    "--id",
+    "beta-src",
+    "--title",
+    "Beta source",
+    "--config",
+    "{BUNDLE_ROOT}/okf-core.toml",
+    "--bundle",
+    "demo"
+  ],
+  "exit_code": 0,
+  "stdout": "stdout.txt",
+  "stderr": "stderr.txt",
+  "tree_after": "after"
+}

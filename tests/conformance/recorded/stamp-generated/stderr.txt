@@ -1,0 +1,1 @@
+Stamped generated on {BUNDLE_ROOT}/notes/alpha.md

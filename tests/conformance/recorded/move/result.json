@@ -1,0 +1,18 @@
+{
+  "id": "move",
+  "tier": "T3",
+  "fixture": "writers",
+  "argv": [
+    "move",
+    "notes/alpha.md",
+    "archive/alpha.md",
+    "--config",
+    "{BUNDLE_ROOT}/okf-core.toml",
+    "--bundle",
+    "demo"
+  ],
+  "exit_code": 0,
+  "stdout": "stdout.txt",
+  "stderr": "stderr.txt",
+  "tree_after": "after"
+}

@@ -1,0 +1,16 @@
+{
+  "id": "index",
+  "tier": "T2",
+  "fixture": "writers",
+  "argv": [
+    "index",
+    "--config",
+    "{BUNDLE_ROOT}/okf-core.toml",
+    "--bundle",
+    "demo"
+  ],
+  "exit_code": 0,
+  "stdout": "stdout.txt",
+  "stderr": "stderr.txt",
+  "tree_after": "after"
+}
