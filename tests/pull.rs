@@ -165,7 +165,7 @@ fn a_failure_at_any_git_step_leaves_the_earlier_copy() {
     for step in ["ls-remote", "init", "fetch", "rev-parse", "read-tree"] {
         // It does the work first, so a half-finished step is covered too.
         let text = format!(
-            "#!/bin/sh\nPATH='{path}' git \"$@\"\n\
+            "#!/bin/sh\nPATH='{path}' git \"$@\" || exit\n\
              for a; do [ \"$a\" = {step} ] && echo broke >&2 && exit 1; done\nexit 0\n"
         );
         fs::write(bin.join("git"), text).unwrap();
@@ -221,12 +221,13 @@ fn a_subpath_or_link_that_leads_outside_is_refused() {
     s.pull(&first, true);
     let gold = s.upstream.join("bundles/gold");
     symlink("..", gold.join("sub/up")).unwrap();
-    // `up` stays inside, but `up/..` is the folder above the bundle.
+    // `up` stays inside, but `up/..` is the folder above the bundle. `../repo` is
+    // there during the check, so these links lead to a real file outside.
     // `../tree` must not match a temporary folder that the bundle is moved out of.
     for target in [
         "/etc/passwd",
-        "../outside.md",
-        "sub/up/../outside.md",
+        "../repo/HEAD",
+        "sub/up/../repo/HEAD",
         "../tree/a.md",
     ] {
         symlink(target, gold.join("link")).unwrap();
