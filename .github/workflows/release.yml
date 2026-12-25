@@ -14,6 +14,10 @@ on:
 permissions:
   contents: write
 
+# One push to main at a time, so the next one sees the tag this one creates.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
 jobs:
   version:
     runs-on: ubuntu-24.04
