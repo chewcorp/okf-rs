@@ -1,4 +1,5 @@
-//! The bundle's `okf-cache.db`, in the schema okf-core also uses, so both can share one file.
+//! The bundle's `okf-cache.db`, schema version 2. Newer okf-core versions use a
+//! later schema, so okf-rs and okf-core each need their own `okf_cache_dir`.
 
 use std::path::PathBuf;
 

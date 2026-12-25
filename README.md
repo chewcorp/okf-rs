@@ -63,9 +63,11 @@ required and optional lists. A top-level `[taxonomy]` fills in the lists a
 profile leaves out.
 No command fetches a `source` yet; that is the first item on the roadmap.
 
-The config name and the cache layout (schema version 2) are shared with
-[okf-core](https://github.com/chewcorp/okf-core), which okf-rs was first ported
-from. Both tools can use the same config and the same `okf-cache.db`.
+The `okf-core.toml` name and cache schema version 2 come from
+[okf-core](https://github.com/chewcorp/okf-core) 0.7.0, which okf-rs was first
+ported from. Newer okf-core versions use a later cache schema, which okf-rs can't
+read, and config keys that okf-rs rejects. To run both on one bundle, give each
+tool its own config file with its own `okf_cache_dir`.
 
 ## Build and test
 
