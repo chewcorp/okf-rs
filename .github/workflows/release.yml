@@ -23,7 +23,7 @@ jobs:
           - { target: aarch64-apple-darwin, os: macos-15, run: true }
           - { target: x86_64-apple-darwin, os: macos-15 }
           - { target: x86_64-pc-windows-msvc, os: windows-2022, ext: .exe }
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ format('depot-{0}', matrix.os) }}
     env:
       ASSET: okf-${{ matrix.target }}${{ matrix.ext }}
     steps:
@@ -53,7 +53,7 @@ jobs:
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: depot-ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with:
