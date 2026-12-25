@@ -1,3 +1,0 @@
-[bundles.demo]
-bundle_root = "."
-include = ["**/*.md"]

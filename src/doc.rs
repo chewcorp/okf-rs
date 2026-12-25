@@ -116,7 +116,7 @@ fn key_string(k: Yaml) -> String {
     }
 }
 
-/// Python `str(value)` for a scalar frontmatter value.
+/// A scalar frontmatter value as text, spelled as Python's `str()` does.
 pub fn py_str(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
@@ -135,7 +135,7 @@ fn py_number(n: &Number) -> String {
     }
 }
 
-/// Python `repr` for messages.
+/// A value quoted for messages, spelled as Python's `repr()` does.
 pub fn py_repr(v: &Value) -> String {
     match v {
         Value::String(s) => repr_str(s),
@@ -162,7 +162,7 @@ pub fn repr_str(s: &str) -> String {
     }
 }
 
-/// Collapse CR/LF runs to one space and trim (okf-core `_normalize_inline`).
+/// Collapse CR/LF runs to one space and trim.
 pub fn normalize_inline(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut in_break = false;

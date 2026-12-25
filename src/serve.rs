@@ -1,5 +1,5 @@
-//! `serve`: read-only localhost HTTP for one bundle, with okf-core's deny
-//! rules and its `/.okf/` browser adapter.
+//! `serve`: read-only localhost HTTP for one bundle, with deny
+//! rules for non-public files and a `/.okf/` browser adapter.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -340,7 +340,7 @@ pub fn serve(listener: TcpListener, rules: Rules) {
 mod tests {
     use super::*;
 
-    /// Every deny case in okf-core's README `okf serve` section.
+    /// Every kind of path that `okf serve` must refuse.
     #[test]
     fn deny_rules() {
         let dir = std::env::temp_dir().join(format!("okf-rs-serve-{}", std::process::id()));

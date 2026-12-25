@@ -1,1 +1,0 @@
-Stamped stale_after on {BUNDLE_ROOT}/notes/alpha.md

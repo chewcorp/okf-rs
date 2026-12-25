@@ -1,4 +1,4 @@
-//! `okf`: Open Knowledge Format bundle tools (Rust port of okf-core).
+//! `okf`: Open Knowledge Format bundle tools.
 
 mod cache;
 mod config;
@@ -25,7 +25,7 @@ use config::{Bundle, Config};
 use paths::display;
 
 #[derive(Parser)]
-#[command(name = "okf", about = "Open Knowledge Format bundle tools.", version = concat!(env!("CARGO_PKG_VERSION"), " (okf-rs; okf-core 0.7.0)"))]
+#[command(name = "okf", about = "Open Knowledge Format bundle tools.", version = concat!(env!("CARGO_PKG_VERSION"), " (okf-rs)"))]
 struct Cli {
     #[command(subcommand)]
     command: Command,

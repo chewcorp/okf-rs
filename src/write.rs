@@ -165,7 +165,7 @@ fn plain_ok(s: &str) -> bool {
         "true", "false", "yes", "no", "on", "off", "null", "y", "n", "~", "<<", "=",
     ];
     if DATE.is_match(s) || DATETIME.is_match(s) {
-        return true; // timestamps stay plain, as okf-core writes them
+        return true; // timestamps stay plain YAML timestamps
     }
     !s.is_empty()
         && s.trim() == s
@@ -190,7 +190,7 @@ fn scalar(v: &Value) -> String {
     }
 }
 
-/// `key: value` in block style, PyYAML layout (list items not indented under a key).
+/// `key: value` in block style (list items not indented under a key).
 fn emit(key: &str, v: &Value, indent: usize, out: &mut String) {
     let pad = " ".repeat(indent);
     match v {

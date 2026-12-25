@@ -1,6 +1,5 @@
 //! A profile warning on a concept must not replace that concept's stable-ID
 //! scan error. Both findings are reported and `okf validate` exits 1.
-//! Port of okf-core `test_validate_profile_warning_keeps_missing_stable_id_error`.
 
 use std::fs;
 use std::process::Command;

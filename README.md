@@ -1,25 +1,8 @@
 # okf-rs
 
-A Rust port of [okf-core](https://github.com/chewcorp/okf-core): one `okf`
-binary for working with Open Knowledge Format bundles. See
-[docs/PROPOSAL.md](docs/PROPOSAL.md) for the requirements and roadmap, and
-[AGENTS.md](AGENTS.md) for how work is done here.
-
-## Status
-
-Read and gate commands (tier T1): `list-bundles`, `validate`, `list-concepts`,
-`search`, `context`, `graph`. Curation and CI commands (T2): `scan`, `index`
-(`--recurse`), `similar`, `unlinked-mentions` (listing only), `migrate-db`.
-Same flags, JSON shapes and exit codes as okf-core 0.7.0 (`okf --version`
-names it).
-
-`okf index` leaves an `index.md` alone when its entries already match, so an
-index okf-core wrote is not rewritten, and okf-core accepts the ones okf-rs
-writes.
-
-The bar is mutual acceptance, not byte-identical output: okf-rs reads what
-okf-core writes, and its own output is stable and accepted by the other
-variants. Message wording may differ.
+One `okf` binary for working with Open Knowledge Format (OKF) bundles: folders
+of Markdown notes with YAML frontmatter. See [docs/ROADMAP.md](docs/ROADMAP.md)
+for what comes next, and [AGENTS.md](AGENTS.md) for how work is done here.
 
 ## Install
 
@@ -34,17 +17,63 @@ It installs to `~/.local/bin/okf` (set `OKF_INSTALL_DIR` to change), checks
 the checksum, and takes an optional tag (`| sh -s v0.1.0`). On Windows,
 download `okf-x86_64-pc-windows-msvc.exe` from the release.
 
+## Commands
+
+| For | Commands |
+|---|---|
+| Reading | `list-bundles`, `list-concepts`, `search`, `context`, `graph`, `similar`, `serve`, `orient` |
+| Checking | `validate`, `scan`, `graph-report` |
+| Writing | `index`, `move`, `log-append`, `source-add`, `stamp-generated`, `stamp-verified`, `stamp-status`, `stamp-stale-after`, `stable-id --write`, `unlinked-mentions --apply` |
+| Upkeep | `graph-repair` (reports only), `migrate-db` |
+
+`okf <command> --help` lists the flags. Scripts can rely on this contract:
+
+- Results go to stdout, as JSON for most commands. A one-line summary goes to
+  stderr.
+- Exit code 0 means success, 1 means the command failed or `validate` found
+  errors, and 2 means bad usage or a bad config file.
+- `graph --broken` exits 0 even when it lists broken links, so read the JSON.
+- A writer changes only what it was asked to change. `index` leaves an
+  `index.md` alone when its entries already match.
+
+## Configuration
+
+`okf` looks for `okf-core.toml` in the working directory and then in each parent.
+Unknown keys are an error. Relative paths start from the config file's folder,
+except `okf_cache_dir`, which starts from the bundle root.
+
+| Key | Where | Meaning (default) |
+|---|---|---|
+| `bundle_root` | both | Folder that holds the notes (`.`) |
+| `include`, `exclude` | both | Glob patterns for note files (`["**/*.md"]`, `[]`) |
+| `reserved_filenames` | both | Files that aren't notes (`["index.md", "log.md"]`) |
+| `listing_fields` | both | Extra frontmatter fields for `list-concepts` to show (`[]`) |
+| `directory_metadata_file` | both | File with a folder's own metadata (`_directory.yml`) |
+| `okf_version` | both | OKF version the bundle declares, up to `0.3` |
+| `concept_path_strategy` | both | How IDs are made; only `relative-path` exists |
+| `profile` | bundle | Name of a `[profiles.<name>]` table to validate against |
+| `okf_cache_dir` | bundle | Folder for the search cache; `search`, `similar` and `unlinked-mentions` need it |
+| `stable_id_field` | bundle | Frontmatter field that holds a note's permanent ID |
+| `source` | bundle | Upstream of the bundle: `url`, and optionally `ref` and `subpath` |
+
+"Both" means `[defaults]` and `[bundles.<name>]`, where the bundle's value wins.
+A profile takes `required_frontmatter`, `optional_frontmatter`, `taxonomy`
+(`known_types`, `allowed_types`) and `type_fields.<type>`, which has its own
+required and optional lists. A top-level `[taxonomy]` fills in the lists a
+profile leaves out.
+No command fetches a `source` yet; that is the first item on the roadmap.
+
+The config name and the cache layout (schema version 2) are shared with
+[okf-core](https://github.com/chewcorp/okf-core), which okf-rs was first ported
+from. Both tools can use the same config and the same `okf-cache.db`.
+
 ## Build and test
 
 ```sh
 cargo build --release      # target/release/okf
-cargo test                 # unit tests and the conformance corpus
+cargo test                 # unit tests, and the CLI tests in tests/
 ```
 
-`tests/conformance/` is a vendored copy of
-[okf-conformance](https://github.com/chewcorp/okf-conformance) at the commit in
-`tests/conformance/PINNED`. To move the pin, copy `fixtures/`, `recorded/`,
-`stamp.json` and `README.md` from the new commit and update `PINNED`.
-
-`search` needs `okf_cache_dir` and uses the okf-core cache schema (version 2),
-so okf-rs and okf-core can share one `okf-cache.db`.
+The CLI tests run the binary on the small bundles in `tests/fixtures`. Each
+expected result is worked out from the fixture and the OKF format, and the test
+says how.

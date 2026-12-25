@@ -1,5 +1,0 @@
-[bundles.demo]
-bundle_root = "."
-okf_version = "0.3"
-okf_cache_dir = ".okf-cache"
-include = ["**/*.md"]

@@ -249,3 +249,11 @@ fn graph_separates_resolved_and_broken_links() {
     let got = read(&root, &demo(&["graph", "--broken"]), 0, stderr);
     assert_eq!(got, want);
 }
+
+/// The version names this product only.
+#[test]
+fn version_is_the_crate_version() {
+    let root = bundle("read", "version");
+    let want = concat!("okf ", env!("CARGO_PKG_VERSION"), " (okf-rs)\n");
+    assert_eq!(run(&root, &["--version"], 0, ""), want);
+}

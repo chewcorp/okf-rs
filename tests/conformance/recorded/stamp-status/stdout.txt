@@ -1,5 +1,0 @@
-{
-  "bundle": "demo",
-  "path": "{BUNDLE_ROOT}/beta.md",
-  "changed": true
-}
