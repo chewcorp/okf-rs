@@ -222,7 +222,13 @@ fn a_subpath_or_link_that_leads_outside_is_refused() {
     let gold = s.upstream.join("bundles/gold");
     symlink("..", gold.join("sub/up")).unwrap();
     // `up` stays inside, but `up/..` is the folder above the bundle.
-    for target in ["/etc/passwd", "../outside.md", "sub/up/../outside.md"] {
+    // `../tree` must not match a temporary folder that the bundle is moved out of.
+    for target in [
+        "/etc/passwd",
+        "../outside.md",
+        "sub/up/../outside.md",
+        "../tree/a.md",
+    ] {
         symlink(target, gold.join("link")).unwrap();
         s.commit();
         s.refused(1, "the link link in the source leads outside the bundle");

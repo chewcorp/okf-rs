@@ -207,7 +207,13 @@ fn resolve_ref(git: &Git, source: &Source) -> Result<(String, String), Failure> 
     Err((format!("Pull failed: the source has no ref '{wanted}'"), 1))
 }
 
-/// Fetch into `stage/tree`, check it, add its lock, and return its commit.
+/// Where the fetched files go until they are moved into place. The name is
+/// random, so no link in the source can name this folder and pass `check_links`.
+fn tree_in(stage: &Path) -> PathBuf {
+    stage.join(stage.file_name().unwrap_or_default())
+}
+
+/// Fetch into `tree_in(stage)`, check it, add its lock, and return its commit.
 fn fetch(
     stage: &Path,
     git: &Git,
@@ -216,7 +222,7 @@ fn fetch(
     subpath: Option<String>,
     bundle: &Bundle,
 ) -> Result<String, Failure> {
-    let tree = stage.join("tree");
+    let tree = tree_in(stage);
     git.run(&["init", "--quiet", "--bare", "--template="])?;
     // The settings stop git tidying up in the background while we delete the
     // repository.
@@ -277,7 +283,7 @@ fn publish(stage: &Path, bundle: &Bundle) -> Result<(), Failure> {
     if root.exists() {
         fs::rename(root, &previous).map_err(failed("move the earlier copy aside"))?;
     }
-    fs::rename(stage.join("tree"), root).map_err(|e| {
+    fs::rename(tree_in(stage), root).map_err(|e| {
         // If this fails too, `pull` keeps `previous` and says where it is.
         let _ = fs::rename(&previous, root);
         failed("move the new copy into place")(e)
