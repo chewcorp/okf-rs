@@ -10,6 +10,7 @@ mod index;
 mod listing;
 mod md;
 mod paths;
+mod pull;
 mod scan;
 mod search;
 mod serve;
@@ -54,6 +55,11 @@ enum Command {
     ListBundles {
         #[arg(long = "config", value_name = "PATH")]
         config: Option<String>,
+    },
+    /// Copy a bundle from its configured git source (needs git).
+    Pull {
+        #[command(flatten)]
+        common: Common,
     },
     /// Validate a bundle's concepts, indexes and logs.
     Validate {
@@ -375,6 +381,15 @@ fn run(cli: Cli) -> Result<u8, Fail> {
                 &json!({"config_path": cfg.config_path.as_deref().map(display), "bundles": items}),
             );
             eprintln!("Found {} bundle(s)", items.len());
+            Ok(0)
+        }
+        Command::Pull { common } => {
+            let (cfg, bundle) = load(&common)?;
+            let (commit, changed) =
+                pull::pull(&bundle, &cfg.project_root).map_err(|(m, c)| Fail(m, c))?;
+            print_json(&json!({"bundle": bundle.name, "commit": commit, "changed": changed}));
+            let state = if changed { "Pulled" } else { "Nothing new for" };
+            eprintln!("{state} bundle '{}' at commit {commit}", bundle.name);
             Ok(0)
         }
         Command::Validate { common, quiet } => {

@@ -24,6 +24,7 @@ download `okf-x86_64-pc-windows-msvc.exe` from the release.
 | Reading | `list-bundles`, `list-concepts`, `search`, `context`, `graph`, `similar`, `serve`, `orient` |
 | Checking | `validate`, `scan`, `graph-report` |
 | Writing | `index`, `move`, `log-append`, `source-add`, `stamp-generated`, `stamp-verified`, `stamp-status`, `stamp-stale-after`, `stable-id --write`, `unlinked-mentions --apply` |
+| Fetching | `pull` (needs git) |
 | Upkeep | `graph-repair` (reports only), `migrate-db` |
 
 `okf <command> --help` lists the flags. Scripts can rely on this contract:
@@ -61,7 +62,33 @@ A profile takes `required_frontmatter`, `optional_frontmatter`, `taxonomy`
 (`known_types`, `allowed_types`) and `type_fields.<type>`, which has its own
 required and optional lists. A top-level `[taxonomy]` fills in the lists a
 profile leaves out.
-No command fetches a `source` yet; that is the first item on the roadmap.
+
+### Pulling a bundle
+
+```toml
+[bundles.gold]
+bundle_root = "memory/gold"
+
+[bundles.gold.source]
+url = "https://github.com/example/notes.git"
+ref = "main"              # branch, tag or full commit; default: the source's default branch
+subpath = "bundles/gold"  # default: the whole repository
+```
+
+`okf pull --bundle gold` copies that folder of the source into `memory/gold`, as
+committed. It needs `git` on the PATH and uses whatever sign-in git already has.
+It prints `bundle`, `commit` and `changed`, and writes the commit to
+`memory/gold/.okf.lock`. When there is nothing new, it writes nothing.
+
+- The folder is a copy, so don't edit it. A pull replaces the whole folder,
+  including a search cache inside it, which the next `search` rebuilds.
+- `pull` stops if the folder has files it didn't put there or that have changed.
+  Move them elsewhere, delete the folder and pull again.
+- If a pull fails, the earlier copy stays. A pull that is killed may leave a
+  `.okf-pull-*` folder beside the copy. Delete it, and pull again if the copy is
+  missing.
+- A link in the source that leads outside the pulled folder is refused.
+  Submodules aren't fetched.
 
 The `okf-core.toml` name and cache schema version 2 come from
 [okf-core](https://github.com/chewcorp/okf-core) 0.7.0, which okf-rs was first
