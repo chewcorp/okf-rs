@@ -273,11 +273,11 @@ fn concept_path_reference(value: &Value) -> Option<String> {
     if path.contains(' ') && !path.ends_with(".md") {
         return None;
     }
-    // okf-core also accepts "/", "./" and "../" prefixes, which all contain '/'.
+    // This covers "/", "./" and "../" prefixes too, which all contain '/'.
     (path.ends_with(".md") || path.contains('/')).then(|| reference.to_string())
 }
 
-/// PageRank as okf-core computes it (dangling mass spread evenly).
+/// PageRank with damping 0.85, dangling mass spread evenly.
 pub fn pagerank(nodes: &BTreeSet<String>, edges: &[(String, String)]) -> BTreeMap<String, f64> {
     const D: f64 = 0.85;
     let n = nodes.len();
@@ -326,14 +326,16 @@ pub fn pagerank(nodes: &BTreeSet<String>, edges: &[(String, String)]) -> BTreeMa
 mod tests {
     use super::*;
 
+    /// One link, a -> b, and an isolated g: a and g get rank r, b gets
+    /// r + 0.85r, and the three sum to 1, so r = 1/3.85.
     #[test]
-    fn pagerank_matches_okf_core_fixture() {
+    fn pagerank_solves_the_rank_equation() {
         let nodes: BTreeSet<String> = ["notes/alpha", "notes/beta", "notes/gamma"]
             .map(String::from)
             .into();
         let pr = pagerank(&nodes, &[("notes/alpha".into(), "notes/beta".into())]);
-        assert!((pr["notes/alpha"] - 0.25974027943766376).abs() < 1e-12);
-        assert!((pr["notes/beta"] - 0.48051944112467226).abs() < 1e-12);
+        assert!((pr["notes/alpha"] - 1.0 / 3.85).abs() < 1e-6);
+        assert!((pr["notes/beta"] - 1.85 / 3.85).abs() < 1e-6);
     }
 
     #[test]

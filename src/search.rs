@@ -1,4 +1,4 @@
-//! `search`: SQLite FTS5 over the bundle, ranked by bm25 like okf-core.
+//! `search`: SQLite FTS5 over the bundle, ranked by bm25.
 
 use rusqlite::{Connection, params};
 use serde_json::{Map, Value, json};

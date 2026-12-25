@@ -69,7 +69,7 @@ pub fn entries_for_directory<'a>(
     (direct, subdirs.into_iter().collect())
 }
 
-/// Python `str.title()`.
+/// Upper-case each letter that follows a non-letter, lower-case the rest.
 fn title_case(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut prev_cased = false;
@@ -84,7 +84,7 @@ fn title_case(s: &str) -> String {
     out
 }
 
-/// Whitespace runs render as one space, as okf-core's Markdown formatter writes them.
+/// Whitespace runs render as one space, so an entry stays on one line.
 fn collapse(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -701,7 +701,7 @@ mod tests {
     }
 
     #[test]
-    fn title_case_matches_python() {
+    fn title_case_restarts_after_non_letters() {
         assert_eq!(title_case("how-to guide"), "How-To Guide");
         assert_eq!(title_case("concept"), "Concept");
     }

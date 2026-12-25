@@ -8,7 +8,7 @@ An OKF bundle is a structured folder containing knowledge assets. At a minimum, 
 - **Configuration**: An optional `okf-core.toml` file defining defaults and named bundles.
 
 ## 2. Configuration (`okf-core.toml`)
-A bundle is configured using an optional `okf-core.toml` file at the root. Here is an example of common configuration options (the full reference is in okf-core's README.md):
+A bundle is configured using an optional `okf-core.toml` file at the root. Here is an example of common configuration options (the full reference is in the [okf-rs README](https://github.com/chewcorp/okf-rs#configuration)):
 ```toml
 [defaults]
 # Relative path to the folder containing concept markdown files (default: ".")
@@ -34,7 +34,7 @@ stable_id_field = "id"
 profile = "standard"
 ```
 
-A named bundle may declare an upstream with `[bundles.<name>.source]`. See okf-core's README.md for the keys and rules. Loading the table does not fetch or pin.
+A named bundle may declare an upstream with `[bundles.<name>.source]`. It takes `url`, and optionally `ref` and `subpath`. Loading the table does not fetch or pin.
 
 ## 3. Core Integration Commands
 To interact with or integrate a bundle, start with these essential commands:
@@ -43,7 +43,7 @@ To interact with or integrate a bundle, start with these essential commands:
   ```sh
   okf list-concepts
   ```
-- **Validate**: Check the bundle for spec conformance, profile rules, index drift, and log format. Off-convention actor strings, unknown status strings, and unmatched footnotes are warnings, not errors. A date-only timestamp is valid (the start of that UTC day). See okf-core's README for the full checks.
+- **Validate**: Check the bundle for spec conformance, profile rules, index drift, and log format. Off-convention actor strings, unknown status strings, and unmatched footnotes are warnings, not errors. A date-only timestamp is valid (the start of that UTC day).
   ```sh
   okf validate
   ```
@@ -58,7 +58,7 @@ To discover more advanced capabilities, commands, and options:
   ```sh
   okf <command> --help
   ```
-- **Detailed Reference**: okf-rs follows okf-core's command contract; check okf-core's `README.md` for full command specifications.
+- **Detailed Reference**: The [okf-rs README](https://github.com/chewcorp/okf-rs#commands) lists the commands, exit codes and config keys.
 - **Graph reports**: `okf graph-report [--bundle NAME]... [--output DIR] [--json]` writes generated diagnostics (not wiki notes) under `wiki-graph-out/` by default (`SUMMARY.md`, `<slug>/GRAPH_REPORT.md`, `graph.json`). See `okf graph-report --help` for flags and scope.
 - **Similar Notes**: Run `okf similar --help` to discover up to three unlinked lexical neighbours per concept without editing notes (requires bundle-level caching).
 - **Link Maintenance**: Run `okf unlinked-mentions --help` to discover options for finding concept-title mentions that are not yet linked, and for writing selected suggestions back as Markdown links with `--apply`.

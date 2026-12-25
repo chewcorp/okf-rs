@@ -1,7 +1,7 @@
 //! `okf-core.toml` discovery, validation and resolution.
 //!
-//! Unknown keys and wrong types fail closed with okf-core's (pydantic) error
-//! wording, because consumers see that line on stderr with exit code 2.
+//! Unknown keys and wrong types fail closed. Consumers see the error line on
+//! stderr with exit code 2, so keep its wording stable.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -263,7 +263,7 @@ struct ConfigFile {
     bundles: Vec<(String, RawBundle)>,
 }
 
-/// Collects pydantic-style `loc: message` errors while reading the TOML.
+/// Collects `loc: message` errors while reading the TOML.
 #[derive(Default)]
 struct Checker {
     errors: Vec<String>,
@@ -442,7 +442,7 @@ impl Checker {
         d
     }
 
-    // Only "relative-path" exists; okf-core accepts any string here.
+    // Only "relative-path" exists, but any string is accepted.
     fn concept_path_strategy(&mut self, t: &Table, loc: &str) {
         self.string(t, "concept_path_strategy", loc);
     }

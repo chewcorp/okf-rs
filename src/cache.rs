@@ -1,4 +1,5 @@
-//! The bundle's `okf-cache.db`, in okf-core's schema so both tools can share it.
+//! The bundle's `okf-cache.db`, schema version 2. Newer okf-core versions use a
+//! later schema, so okf-rs and okf-core each need their own `okf_cache_dir`.
 
 use std::path::PathBuf;
 
@@ -101,7 +102,7 @@ fn refusal(state: State) -> Option<(&'static str, String)> {
         State::Newer(found) => Some((
             "cache-unsupported-version",
             format!(
-                "cache schema version {found} is newer than the supported version {CURRENT_SCHEMA_VERSION}; upgrade okf-core"
+                "cache schema version {found} is newer than the supported version {CURRENT_SCHEMA_VERSION}; upgrade okf"
             ),
         )),
         _ => None,

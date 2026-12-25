@@ -1,4 +1,4 @@
-//! Path helpers that match Python's `Path.resolve(strict=False)`.
+//! Path helpers that also resolve paths which don't exist yet.
 
 use std::path::{Component, Path, PathBuf};
 

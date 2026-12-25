@@ -34,8 +34,8 @@ impl Node {
     }
 }
 
-/// The normalized unique-edge view of one bundle (okf-core's `graph.json`
-/// `normalized_graph`).
+/// The normalized unique-edge view of one bundle (`normalized_graph` in
+/// `graph.json`).
 pub struct Model {
     name: String,
     nodes: Vec<Node>,
@@ -392,7 +392,7 @@ pub fn analyze(m: &Model) -> Analysis {
     }
 }
 
-/// `graph.json`: the same schema okf-core writes (keys sorted).
+/// `graph.json`, with keys sorted.
 pub fn graph_json(m: &Model, a: &Analysis) -> Value {
     let texts = |v: &Vec<String>| json!({"instance_count": v.len(), "texts": v});
     let ranked = |v: &Vec<(String, f64)>| -> Vec<Value> {

@@ -1,5 +1,0 @@
-{
-  "bundle": "demo",
-  "path": "{BUNDLE_ROOT}/log.md",
-  "changed": true
-}

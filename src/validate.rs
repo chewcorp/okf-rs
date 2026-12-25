@@ -605,7 +605,7 @@ fn log_findings(bundle: &Bundle) -> Findings {
 }
 
 /// A leading `---` is frontmatter unless a heading follows it (a thematic
-/// break), as okf-core's `_log_frontmatter_problem` decides.
+/// break).
 fn log_has_frontmatter(lines: &[&str]) -> bool {
     static ATX: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^ {0,3}#{1,6}(?:[ \t]|$)").unwrap());

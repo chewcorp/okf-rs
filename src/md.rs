@@ -117,7 +117,7 @@ pub fn normalize_link(url: &str) -> String {
     out
 }
 
-/// Percent-decode one path segment (Python `urllib.parse.unquote`).
+/// Percent-decode one path segment.
 pub fn unquote(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());

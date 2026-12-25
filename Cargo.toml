@@ -3,7 +3,7 @@ name = "okf"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Rust port of okf-core: one static okf binary for Open Knowledge Format bundles"
+description = "One static okf binary for working with Open Knowledge Format bundles"
 license = "MIT"
 repository = "https://github.com/chewcorp/okf-rs"
 

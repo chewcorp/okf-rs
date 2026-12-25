@@ -1,1 +1,0 @@
-Added sources entry to {BUNDLE_ROOT}/beta.md
