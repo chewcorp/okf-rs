@@ -6,8 +6,8 @@ for what comes next, and [AGENTS.md](AGENTS.md) for how work is done here.
 
 ## Install
 
-Each `v*` tag publishes static `okf` binaries for linux x86_64 and aarch64,
-macOS arm64 and x86_64, and Windows x86_64, with a `SHA256SUMS` file:
+Each release has static `okf` binaries for linux x86_64 and aarch64, macOS arm64
+and x86_64, and Windows x86_64, with a `SHA256SUMS` file:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/chewcorp/okf-rs/main/install.sh | sh
@@ -102,6 +102,8 @@ tool its own config file with its own `okf_cache_dir`.
 cargo build --release      # target/release/okf
 cargo test                 # unit tests, and the CLI tests in tests/
 ```
+
+Merging a new `version` in `Cargo.toml` to main tags and publishes that release.
 
 The CLI tests run the binary on the small bundles in `tests/fixtures`. Each
 expected result is worked out from the fixture and the OKF format, and the test
