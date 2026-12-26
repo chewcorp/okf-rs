@@ -30,8 +30,8 @@ decides what comes next.
 - **The commands.** Scripts depend on the flags, JSON fields, exit codes and
   `okf-core.toml` config file. Changing one needs its own card that says who is
   affected.
-- **The release.** A `v*` tag builds five binaries with checksums, and
-  `install.sh` installs one without a prompt.
+- **The release.** A new version on main is tagged and published as five binaries
+  with checksums, and `install.sh` installs one without a prompt.
 - **Other OKF tools.** okf-rs checks that it works with another tool only where a
   named user runs both on the same bundle.
 
